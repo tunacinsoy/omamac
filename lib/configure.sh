@@ -42,7 +42,7 @@ configure_does() {
     desktops) echo "desktops keep their order, switching to an app goes to its desktop, Ctrl 1–6 jump to desktops 1 to 6, and Reduce motion turns on" ;;
     window_margins) echo "tiled windows get margins between them" ;;
     desktop_widgets) echo "widgets leave the desktop and Stage Manager" ;;
-    dock) echo "Apple's apps and Downloads leave the Dock (not your Mac), the apps omamac installs take their place, and suggested and recent apps turn off" ;;
+    dock) echo "Apple's apps and Downloads leave the Dock (not your Mac), omamac pins nothing, and suggested and recent apps turn off" ;;
     dock_autohide) echo "the Dock hides when you're not using it" ;;
     tap_to_click) echo "a tap on the trackpad clicks" ;;
     tap_to_drag) echo "a double tap on the trackpad, finger kept down, drags; lifting it drops" ;;

@@ -50,7 +50,7 @@ With no name, it lists the seven settings, each with whether it's on or off. Pic
 - `desktops`: desktops keep their order, switching to an app goes to its desktop, Ctrl 1–6 jump to desktops 1 to 6, and Reduce motion turns on. [What it changes](what-it-changes.md#macos-settings)
 - `window-margins`: tiled windows get margins between them. [What it changes](what-it-changes.md#macos-settings)
 - `desktop-widgets`: widgets leave the desktop and Stage Manager. [What it changes](what-it-changes.md#macos-settings)
-- `dock`: Apple's apps and Downloads leave the Dock (not your Mac), the apps omamac installs take their place, and suggested and recent apps turn off. Off puts your Dock back as it was before the cleanup, and changes you made to it since are undone. [What it changes](what-it-changes.md#dock-cleanup)
+- `dock`: Apple's apps and Downloads leave the Dock (not your Mac), omamac pins nothing (apps open from Spotlight), and suggested and recent apps turn off. Off puts your Dock back as it was before the cleanup, and changes you made to it since are undone. [What it changes](what-it-changes.md#dock-cleanup)
 - `dock-autohide`: the Dock hides when you're not using it. [What it changes](what-it-changes.md#macos-settings)
 - `tap-to-click`: a tap on the trackpad clicks. [What it changes](what-it-changes.md#macos-settings)
 - `tap-to-drag`: a double tap on the trackpad, finger kept down on the second tap, drags; lifting it drops (dragging without Drag Lock). [What it changes](what-it-changes.md#macos-settings)

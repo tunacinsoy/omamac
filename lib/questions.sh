@@ -48,7 +48,7 @@ question window_margins yesno "Window margins" "Add margins between tiled window
 question desktop_widgets yesno "Desktop widgets" "Hide widgets on the desktop?"
 question_help desktop_widgets "The Weather and other widgets a new Mac shows leave the desktop and Stage Manager."
 question dock yesno "Dock cleanup" "Clean up the Dock?"
-question_help dock "Apple's apps and Downloads leave the Dock (not your Mac), and the apps omamac installs take their place."
+question_help dock "Apple's apps and Downloads leave the Dock (not your Mac). omamac pins nothing; apps open from Spotlight."
 question dock_autohide yesno "Dock auto-hide" "Hide the Dock when you're not using it?"
 question tap_to_click yesno "Tap to click" "Click with a tap on the trackpad?"
 question_help tap_to_click "A light tap clicks, as on a phone, so you don't have to press the trackpad down."

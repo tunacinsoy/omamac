@@ -1,7 +1,7 @@
 # shellcheck shell=bash disable=SC2034 # OMAMAC_STEP is read by the caller's ERR trap; SETTINGS_DOCK by settings_dock_restart
 # The Dock cleanup behind the `dock` answer: Apple's apps and Downloads leave
-# the Dock once, and omamac's apps join it. Sourced after lib/core.sh,
-# lib/apps.sh and lib/settings.sh.
+# the Dock once, and omamac pins nothing (apps open from Spotlight). Sourced
+# after lib/core.sh, lib/apps.sh and lib/settings.sh.
 # One export to a copy, plutil edits, one import: the Dock is written once.
 # The copy is read with `plutil -extract … raw`, never as JSON: the Dock's
 # plist holds data and dates.
@@ -11,17 +11,6 @@ DOCK_APPLE_IDS=' com.apple.iWork.Keynote com.apple.iWork.Numbers com.apple.iWork
 
 # dock_url <path>: the URL the Dock keeps for a file.
 dock_url() { echo "file://${1// /%20}/"; }
-
-# dock_apps: omamac's app file names in Dock order, only those in Applications.
-dock_apps() {
-  local app id
-  local -a apps=("${CASK_APP[ghostty]}")
-  while IFS= read -r id; do apps+=("${APP_BUNDLE[$id]}"); done < <(apps_chosen)
-  [ "${CHOICES[docker]:-}" != docker-desktop ] || apps+=("${CASK_APP[docker-desktop]}")
-  for app in "${apps[@]}"; do
-    if [ -e "$OMAMAC_APPLICATIONS/$app" ]; then echo "$app"; fi
-  done
-}
 
 # dock_get <file> <keypath>: the value; an array gives its count. Returns 1
 # when the key is missing.
@@ -53,80 +42,82 @@ dock_clean() {
   done
 }
 
-# dock_add <file> <app>…: append each app not already in the Dock (by URL).
-# Prints how many were appended.
-dock_add() {
-  local f=$1 n i url app added=0
-  local -A there=()
-  shift
-  if n=$(dock_get "$f" persistent-apps); then
-    for ((i = 0; i < n; i++)); do
-      url=$(dock_get "$f" "persistent-apps.$i.tile-data.file-data._CFURLString") || continue
-      there[$url]=1
-    done
-  else
-    plutil -insert persistent-apps -array "$f" || return 1
-  fi
-  for app in "$@"; do
-    url=$(dock_url "$OMAMAC_APPLICATIONS/$app")
-    [ -z "${there[$url]:-}" ] || continue
-    # Only the type and the URL: the Dock fills in the rest.
-    plutil -insert persistent-apps -xml "<dict><key>tile-type</key><string>file-tile</string><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>$url</string><key>_CFURLStringType</key><integer>15</integer></dict></dict></dict>" -append "$f" || return 1
-    added=$((added + 1))
-  done
-  echo "$added"
-}
-
-# dock_change <file> <fresh> <app>…: clean the copy when fresh (0 or 1), add
-# the apps, and import it when anything may have changed.
-dock_change() {
-  local f=$1 fresh=$2 added
-  shift 2
-  if [ "$fresh" -eq 1 ]; then dock_clean "$f" || return 1; fi
-  added=$(dock_add "$f" "$@") || return 1
-  [ "$fresh" -eq 1 ] || [ "$added" -gt 0 ] || return 0
-  defaults import com.apple.dock "$f" || return 1
-  SETTINGS_DOCK=1
-}
-
-# dock_edit <copy>: the Dock step, on a temp file the caller removes. Each
-# command is checked: errexit is off in a function called with ||.
-dock_edit() {
-  local copy=$1 app tmp fresh=0
-  local -a todo=()
-  local -A listed=()
-  if [ -f "$OMAMAC_DOCK_ADDED" ]; then
-    while IFS= read -r app; do listed[$app]=1; done < "$OMAMAC_DOCK_ADDED"
-  fi
-  # An app listed once is never added again, so a tile the user removed stays gone.
-  while IFS= read -r app; do
-    [ -n "${listed[$app]:-}" ] || todo+=("$app")
-  done < <(dock_apps)
-  [ -f "$OMAMAC_DOCK_RECORD" ] || fresh=1
-  [ "$fresh" -eq 1 ] || [ "${#todo[@]}" -gt 0 ] || return 0
-  defaults export com.apple.dock "$copy" || return 1
-  if [ "$fresh" -eq 1 ]; then
-    mkdir -p "$OMAMAC_STATE_DIR" || return 1
-    # Written once, before any change, so uninstall can put this Dock back.
-    # Temp file then mv, so the record is never half-written; the mv stays
-    # before the import, or a cleaned Dock could be saved as the "before" Dock.
-    tmp=$(mktemp "$OMAMAC_DOCK_RECORD.XXXXXX") || return 1
-    if ! { cp -- "$copy" "$tmp" && mv -- "$tmp" "$OMAMAC_DOCK_RECORD"; }; then
-      rm -f -- "$tmp"
-      return 1
+# dock_remove_url <file> <url>: remove every persistent-apps tile with that URL,
+# highest index first. Prints how many went.
+dock_remove_url() {
+  local f=$1 url=$2 n i removed=0
+  n=$(dock_get "$f" persistent-apps) || n=0
+  for ((i = n - 1; i >= 0; i--)); do
+    if [ "$(dock_get "$f" "persistent-apps.$i.tile-data.file-data._CFURLString")" = "$url" ]; then
+      plutil -remove "persistent-apps.$i" "$f" || return 1
+      removed=$((removed + 1))
     fi
+  done
+  echo "$removed"
+}
+
+# dock_retire_added <copy>: dock-added lists the apps an earlier omamac pinned
+# or found pinned. Each one not in the record's Dock was omamac's: its tiles
+# go. Import only when one went, then forget the list.
+dock_retire_added() {
+  local copy=$1 app url n i removed=0 went
+  local -A mine=()
+  n=$(dock_get "$OMAMAC_DOCK_RECORD" persistent-apps) || n=0
+  for ((i = 0; i < n; i++)); do
+    url=$(dock_get "$OMAMAC_DOCK_RECORD" "persistent-apps.$i.tile-data.file-data._CFURLString") || continue
+    mine[$url]=1
+  done
+  defaults export com.apple.dock "$copy" || return 1
+  while IFS= read -r app; do
+    [ -n "$app" ] || continue
+    url=$(dock_url "$OMAMAC_APPLICATIONS/$app")
+    [ -z "${mine[$url]:-}" ] || continue
+    went=$(dock_remove_url "$copy" "$url") || return 1
+    removed=$((removed + went))
+  done < "$OMAMAC_DOCK_ADDED"
+  if [ "$removed" -gt 0 ]; then
+    defaults import com.apple.dock "$copy" || return 1
+    SETTINGS_DOCK=1
   fi
-  if ! dock_change "$copy" "$fresh" "${todo[@]}"; then
-    # No change made: the next run starts over.
-    if [ "$fresh" -eq 1 ]; then rm -f -- "$OMAMAC_DOCK_RECORD"; fi
+  rm -f -- "$OMAMAC_DOCK_ADDED"
+}
+
+# dock_first_clean <copy>: save the Dock as the record, clean the copy and
+# import it. Each command is checked: errexit is off in a function called with ||.
+dock_first_clean() {
+  local copy=$1 tmp
+  defaults export com.apple.dock "$copy" || return 1
+  mkdir -p "$OMAMAC_STATE_DIR" || return 1
+  # Written once, before any change, so uninstall can put this Dock back.
+  # Temp file then mv, so the record is never half-written; the mv stays
+  # before the import, or a cleaned Dock could be saved as the "before" Dock.
+  tmp=$(mktemp "$OMAMAC_DOCK_RECORD.XXXXXX") || return 1
+  if ! { cp -- "$copy" "$tmp" && mv -- "$tmp" "$OMAMAC_DOCK_RECORD"; }; then
+    rm -f -- "$tmp"
     return 1
   fi
-  # Apps already in the Dock are listed too (the user pinned them first).
-  [ "${#todo[@]}" -eq 0 ] || printf '%s\n' "${todo[@]}" >> "$OMAMAC_DOCK_ADDED"
+  if ! { dock_clean "$copy" && defaults import com.apple.dock "$copy"; }; then
+    # No change made: the next run starts over.
+    rm -f -- "$OMAMAC_DOCK_RECORD"
+    return 1
+  fi
+  SETTINGS_DOCK=1
+  # A list from an earlier cleanup that was put back would mean nothing now.
+  rm -f -- "$OMAMAC_DOCK_ADDED"
 }
 
-# dock_apply: clean the Dock on the first run with dock=yes, then add omamac's
-# apps that are new. Sets SETTINGS_DOCK=1 when it imports.
+# dock_edit <copy>: the Dock step, on a temp file the caller removes. The first
+# run cleans; a later one only retires an old dock-added.
+dock_edit() {
+  if [ ! -f "$OMAMAC_DOCK_RECORD" ]; then
+    dock_first_clean "$1"
+  elif [ -f "$OMAMAC_DOCK_ADDED" ]; then
+    dock_retire_added "$1"
+  fi
+}
+
+# dock_apply: clean the Dock on the first run with dock=yes. Sets
+# SETTINGS_DOCK=1 when it imports.
 dock_apply() {
   [ "${CHOICES[dock]:-}" = yes ] || return 0
   local copy rc=0
@@ -158,7 +149,7 @@ dock_put_back() {
 }
 
 # dock_restore: put the Dock back as the record has it and restart it, then
-# forget the record and dock-added. No record: only a stale dock-added goes.
+# forget the record and any old dock-added. No record: only a stale dock-added goes.
 dock_restore() {
   # A stale list would make a later fresh cleanup skip apps.
   [ -f "$OMAMAC_DOCK_RECORD" ] || { rm -f -- "$OMAMAC_DOCK_ADDED"; return 0; }
@@ -174,34 +165,19 @@ dock_restore() {
   rm -f -- "$OMAMAC_DOCK_RECORD" "$OMAMAC_DOCK_ADDED"
 }
 
-# dock_take_out <copy> <app>: remove every tile of the app, import when one
-# went, then drop its dock-added line.
+# dock_take_out <copy> <app>: remove every tile of the app, import when one went.
 dock_take_out() {
-  local f=$1 app=$2 url n i removed=0 line tmp
-  url=$(dock_url "$OMAMAC_APPLICATIONS/$app")
+  local f=$1 removed
   defaults export com.apple.dock "$f" || return 1
-  n=$(dock_get "$f" persistent-apps) || n=0
-  for ((i = n - 1; i >= 0; i--)); do
-    if [ "$(dock_get "$f" "persistent-apps.$i.tile-data.file-data._CFURLString")" = "$url" ]; then
-      plutil -remove "persistent-apps.$i" "$f" || return 1
-      removed=1
-    fi
-  done
-  if [ "$removed" -eq 1 ]; then
-    defaults import com.apple.dock "$f" || return 1
-    SETTINGS_DOCK=1
-    settings_dock_restart
-  fi
-  [ -f "$OMAMAC_DOCK_ADDED" ] || return 0
-  tmp=$(mktemp "$OMAMAC_DOCK_ADDED.XXXXXX") || return 1
-  while IFS= read -r line; do
-    [ "$line" = "$app" ] || echo "$line" >> "$tmp"
-  done < "$OMAMAC_DOCK_ADDED"
-  mv -- "$tmp" "$OMAMAC_DOCK_ADDED"
+  removed=$(dock_remove_url "$f" "$(dock_url "$OMAMAC_APPLICATIONS/$2")") || return 1
+  [ "$removed" -gt 0 ] || return 0
+  defaults import com.apple.dock "$f" || return 1
+  SETTINGS_DOCK=1
+  settings_dock_restart
 }
 
-# dock_remove_app <file name> <label>: take an uninstalled app out of the Dock
-# when omamac cleans it.
+# dock_remove_app <file name> <label>: take an uninstalled app's tile out of
+# the Dock when omamac cleans it, so no dead tile is left.
 dock_remove_app() {
   [ "${CHOICES[dock]:-}" = yes ] || return 0
   local copy rc=0
