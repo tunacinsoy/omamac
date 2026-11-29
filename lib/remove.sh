@@ -23,6 +23,31 @@ remove_done() {
   if ui_term; then ui_row ok "$2" "$3"; else ui_ok "$1"; fi
 }
 
+FULL_DISK_ACCESS_URL='x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles'
+
+# remove_data_access_ok <cask> <label> <name>: macOS keeps some app data (an
+# app's group container) from a terminal without Full Disk Access, and
+# Homebrew's zap then fails after the app is already gone. Each folder on the
+# cask's zap list is listed first, so a refusal changes nothing; exits 1 with
+# the fix. A zap list omamac can't read leaves it to Homebrew. jq from PATH,
+# as lib/docker.sh says.
+remove_data_access_ok() {
+  local json p path err
+  json=$("$OMAMAC_BREW_PREFIX/bin/brew" info --cask --json=v2 "$1" 2> /dev/null) || return 0
+  while IFS= read -r p; do
+    path=${p/#\~/$HOME}
+    # A glob or a missing folder: nothing to list.
+    [ -d "$path" ] || continue
+    err=$(ls -A "$path" 2>&1 > /dev/null) && continue
+    [[ "$err" == *"Operation not permitted"* ]] || continue
+    ui_fail "macOS won't let your terminal delete $2's data in $p, so nothing was removed."
+    ui_fail "Fix: System Settings → Privacy & Security → Full Disk Access, turn on your terminal, then run omamac uninstall $3 again. Or say no to the data question."
+    open "$FULL_DISK_ACCESS_URL" || true
+    exit 1
+  done < <(jq -r '.casks[0].artifacts[] | .zap? // empty | .[]
+    | (.trash // [], .delete // []) | if type == "array" then .[] else . end' <<< "$json" 2> /dev/null)
+}
+
 # remove_app_management_ok <app path> <name>: Homebrew replaces the app
 # folder, which needs App Management. Checked before any question, so a
 # refusal changes nothing; exits 1 with the fix.
@@ -76,6 +101,7 @@ remove_app() {
       ui_term || ui_info "On yes, Homebrew also deletes what $label keeps in ~/Library."
       if ask_yes "Also remove $label's settings and data?"; then
         zap=(--zap) what='the app, with its settings and data'
+        remove_data_access_ok "$cask" "$label" "$id"
       fi
     fi
     ui_term || ui_box "$label: $what."
@@ -144,6 +170,7 @@ remove_docker() {
     ui_term || ui_info "On yes, Homebrew also deletes Docker Desktop's images, containers and volumes, and ~/.docker (Docker's settings and saved logins)."
     if ask_yes "Also remove Docker Desktop's settings and data?"; then
       zap=(--zap)
+      remove_data_access_ok docker-desktop "Docker Desktop" docker-desktop
       box="Docker Desktop: the app and lazydocker, with Docker Desktop's images, containers, volumes and ~/.docker."
     fi
   fi

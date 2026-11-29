@@ -201,6 +201,12 @@ case "${1:-}" in
       *) echo "fake-brew: unknown services command $*" >&2; exit 1 ;;
     esac
     ;;
+  info)
+    # --cask --json=v2 <cask>: $prefix/info/<cask>.json, or a cask with no artifacts.
+    [ "${T_BREW_INFO_FAIL:-0}" != 1 ] || { echo "Error: brew info failed" >&2; exit 1; }
+    f="$prefix/info/${!#}.json"
+    if [ -f "$f" ]; then cat "$f"; else echo '{"formulae":[],"casks":[{"artifacts":[]}]}'; fi
+    ;;
   outdated)
     # --json=v2, doctor's one call: $prefix/outdated.json, or nothing outdated.
     if [[ " $* " == *" --json=v2 "* ]]; then
