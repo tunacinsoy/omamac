@@ -467,6 +467,70 @@ brew uninstall lazydocker" ]
   grep -qx 'docker=docker-desktop' "$CHOICES_FILE"
 }
 
+# zap_paths <cask> <path>…: Homebrew's zap list for that cask; each path is made under HOME.
+zap_paths() {
+  local cask=$1 p list=''
+  shift
+  mkdir -p "$OMAMAC_TEST_BREW_PREFIX/info"
+  for p in "$@"; do
+    mkdir -p "${p/#\~/$HOME}"
+    list+="${list:+,}\"$p\""
+  done
+  echo "{\"casks\":[{\"artifacts\":[{\"zap\":[{\"trash\":[$list],\"rmdir\":[\"~/Library/Caches/x\"]}]}]}]}" \
+    > "$OMAMAC_TEST_BREW_PREFIX/info/$cask.json"
+}
+# deny_data <part>: macOS refuses to list any folder whose path has that part, as it does without Full Disk Access.
+deny_data() {
+  stub ls "case \"\$*\" in *'$1'*) echo \"ls: \${@: -1}: Operation not permitted\" >&2; exit 1 ;; esac; exec /bin/ls \"\$@\""
+}
+
+@test "uninstall docker-desktop: data macOS protects stops before anything goes" {
+  dockered
+  zap_paths docker-desktop '~/.docker' '~/Library/Group Containers/group.com.docker'
+  deny_data 'Group Containers'
+  stub open
+  gum_answers yes yes
+  run omamac_uninstall docker-desktop
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"macOS won't let your terminal delete Docker Desktop's data in ~/Library/Group Containers/group.com.docker, so nothing was removed."* ]]
+  [[ "$output" == *"Fix: System Settings → Privacy & Security → Full Disk Access, turn on your terminal, then run omamac uninstall docker-desktop again. Or say no to the data question."* ]]
+  grep -q 'open x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles' "$STUB_LOG"
+  # Asked before the last question, so nothing changed.
+  run ! grep -q 'Remove Docker Desktop?' "$STUB_LOG"
+  no_brew_changes
+  [ -d "$OMAMAC_TEST_APPLICATIONS/Docker.app" ]
+  grep -qx 'docker=docker-desktop' "$CHOICES_FILE"
+}
+
+@test "uninstall docker-desktop: data the terminal can reach zaps as before" {
+  dockered
+  zap_paths docker-desktop '~/.docker' '~/Library/Group Containers/group.com.docker'
+  gum_answers yes yes
+  run omamac_uninstall docker-desktop
+  [ "$status" -eq 0 ]
+  grep -qx 'brew uninstall --cask --zap docker-desktop' "$STUB_LOG"
+}
+
+@test "uninstall docker-desktop: no to the data question doesn't look at the data" {
+  dockered
+  zap_paths docker-desktop '~/Library/Group Containers/group.com.docker'
+  deny_data 'Group Containers'
+  gum_answers no yes
+  run omamac_uninstall docker-desktop
+  [ "$status" -eq 0 ]
+  run ! grep -q '^brew info' "$STUB_LOG"
+  grep -qx 'brew uninstall --cask docker-desktop' "$STUB_LOG"
+}
+
+@test "uninstall docker-desktop: a failed zap list doesn't stop the zap" {
+  dockered
+  export T_BREW_INFO_FAIL=1
+  gum_answers yes yes
+  run omamac_uninstall docker-desktop
+  [ "$status" -eq 0 ]
+  grep -qx 'brew uninstall --cask --zap docker-desktop' "$STUB_LOG"
+}
+
 @test "uninstall docker-desktop: a hand-installed app says it stays before the question" {
   dockered
   rm -rf "$OMAMAC_TEST_BREW_PREFIX/Caskroom/docker-desktop"
@@ -581,6 +645,21 @@ app_run() {
   if [ "$1" = wispr_flow ]; then choose wispr_flow yes; else choose "$1" "$2"; fi
   "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install --cask "$3"
   : > "$STUB_LOG"
+}
+
+@test "uninstall vlc: data macOS protects stops before anything goes" {
+  app_run apps_media vlc vlc
+  zap_paths vlc '~/Library/Group Containers/org.videolan.vlc'
+  deny_data 'Group Containers'
+  stub open
+  gum_answers yes yes
+  run omamac_uninstall vlc
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"macOS won't let your terminal delete VLC's data in ~/Library/Group Containers/org.videolan.vlc, so nothing was removed."* ]]
+  [[ "$output" == *"then run omamac uninstall vlc again. Or say no to the data question."* ]]
+  no_brew_changes
+  [ -d "$OMAMAC_TEST_APPLICATIONS/VLC.app" ]
+  grep -q '^apps_media=.*vlc' "$CHOICES_FILE"
 }
 
 @test "uninstall vlc: the order, and the data with it on yes" {
