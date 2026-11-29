@@ -41,7 +41,8 @@ OMAMAC_GHOSTTY_LINE='config-file = ?~/.config/omamac/ghostty.conf'
 OMAMAC_SETTINGS_RECORD=$OMAMAC_STATE_DIR/macos-settings.tsv
 # The Dock as it was before omamac cleaned it, written once (lib/dock.sh).
 OMAMAC_DOCK_RECORD=$OMAMAC_STATE_DIR/dock-before.plist
-# Every app omamac put in the Dock or found there, one file name per line: none is added again.
+# Written by omamac before 2026-11-29: the apps it pinned or found pinned, one file
+# name per line. dock_retire_added reads it once, then deletes it.
 OMAMAC_DOCK_ADDED=$OMAMAC_STATE_DIR/dock-added
 # Written once omamac has started colima's login service (lib/docker.sh). With
 # it, omamac never starts the service again, so a user's stop stays.

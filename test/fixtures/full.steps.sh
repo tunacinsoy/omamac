@@ -35,15 +35,12 @@ agents=(claude-code:claude antigravity-cli:agy opencode:opencode)
 # 1. Every app is in Applications and Homebrew lists its cask. No app's
 # binary runs: it would wait on macOS's first-open check.
 casks=$(brew list --cask -1)
-dock_want=file:///Applications/Ghostty.app/
 for id in "${ids[@]}"; do
   cask=$(sed -n 's/^cask=//p' "$checkout/apps/$id")
   app=$(sed -n 's/^app=//p' "$checkout/apps/$id")
   [[ -d /Applications/$app ]]
   [[ $'\n'$casks$'\n' == *$'\n'$cask$'\n'* ]]
-  dock_want+=$'\n'"file:///Applications/${app// /%20}/"
 done
-dock_want+=$'\n'file:///Applications/Docker.app/
 # Docker Desktop: its docker link points into the app; never run (first-open check).
 [[ -d /Applications/Docker.app ]]
 [[ $(readlink /usr/local/bin/docker) == /Applications/Docker.app/* ]]
@@ -74,8 +71,8 @@ terraform version
 # wait on macOS's first-open check, and each wants a sign-in.
 for a in "${agents[@]}"; do [[ -x /opt/homebrew/bin/${a#*:} ]]; done
 
-# 2. The Dock: no Apple app, no Downloads, omamac's apps in order.
-[[ $(dock_urls persistent-apps) == "$dock_want" ]]
+# 2. The Dock: no Apple app, no Downloads, nothing pinned.
+[[ -z $(dock_urls persistent-apps) ]]
 [[ -z $(dock_urls persistent-others) ]]
 [[ $(defaults read com.apple.dock autohide) == 1 ]]
 [[ $(defaults read com.apple.dock mru-spaces) == 0 ]]

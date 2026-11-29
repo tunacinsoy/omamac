@@ -5,8 +5,8 @@ dock_urls() {
   { defaults read com.apple.dock "$1" 2>/dev/null || true; } |
     sed -n 's/^ *"_CFURLString" = "\{0,1\}\([^"]*\)"\{0,1\};$/\1/p'
 }
-# The Dock is exactly Ghostty and VLC; Downloads and the rest are gone.
-[[ $(dock_urls persistent-apps) == $'file:///Applications/Ghostty.app/\nfile:///Applications/VLC.app/' ]]
+# omamac pins nothing; Apple's apps, Downloads and the rest are gone.
+[[ -z $(dock_urls persistent-apps) ]]
 [[ -z $(dock_urls persistent-others) ]]
 [[ $(defaults read com.apple.dock show-recents) == 0 ]]
 [[ $(defaults read com.apple.dock autohide) == 1 ]]
@@ -19,10 +19,10 @@ if [[ $before != "$after" ]]; then
   diff <(print -r -- "$before") <(print -r -- "$after")
   exit 1
 fi
-# Uninstalling an app takes its tile out.
+# Uninstalling an app leaves the Dock empty.
 omamac uninstall vlc
-[[ $(dock_urls persistent-apps) == "file:///Applications/Ghostty.app/" ]]
-[[ $(< ~/.local/state/omamac/dock-added) == Ghostty.app ]]
+[[ -z $(dock_urls persistent-apps) ]]
+[[ ! -e ~/.local/state/omamac/dock-added ]]
 # Turning the cleanup off puts the Dock from before back.
 omamac configure dock off
 [[ $(dock_urls persistent-apps) == "$(< ~/dock-before-apps)" ]]

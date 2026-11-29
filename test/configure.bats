@@ -280,8 +280,7 @@ vm_exp_safe() {
   run omamac_configure dock on
   [ "$status" -eq 0 ]
   [[ "$output" == *"✓ Dock cleanup is on"* ]]
-  [ "$(dock_urls persistent-apps)" = "file:///Applications/Things.app/
-file://${OMAMAC_TEST_APPLICATIONS// /%20}/Ghostty.app/" ]
+  [ "$(dock_urls persistent-apps)" = file:///Applications/Things.app/ ]
   [ -z "$(dock_urls persistent-others)" ]
   [ "$(defaults read com.apple.dock show-recents)" = 0 ]
   [ -f "$HOME/$DOCK_RECORD_REL" ]

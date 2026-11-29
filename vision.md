@@ -68,7 +68,7 @@ What that means in practice:
 
 **Desktops that stay put.** omawsl and Omakub users think of desktops as fixed slots: desktop 6 is Spotify, and it stays desktop 6. Out of the box, macOS reorders desktops by most recent use and slides the screen on every switch, which breaks that habit. omamac is opinionated about the experience, not only the tools, so it fixes this itself: one first-run question ("Make desktops behave like workspaces?") and, on yes, desktops keep their place, Cmd+Tab jumps to the app's desktop (with AltTab, Cmd+Tab picks a window and still goes to its desktop), and switching becomes a short crossfade instead of a slide. The one thing a script can't do reliably, giving each app its own desktop, is a short "After install" line in the README. macOS's own desktops, with these settings, are enough; omamac does not add a tiling window manager.
 
-**A Dock that holds your apps.** A fresh Mac's Dock is full of Apple's own apps (Mail, Safari, Maps, Photos, Notes, Calendar, Contacts, Music, TV and more) that pull the user into Apple's ecosystem whether they use them or not. If the user opts in, omamac clears them and the Downloads stack out of the Dock and puts the apps omamac installed there instead. The Apple apps are **not uninstalled**: they stay in Applications and open as usual from Spotlight, they just stop taking up the Dock. The result, left to right: Finder, apps the user pinned themselves, omamac's apps (Ghostty, the catalog apps in catalog order, then Docker Desktop), Trash. Finder and Trash always stay, since macOS doesn't allow removing them.
+**A Dock that stays out of the way.** omamac is keyboard first: apps open from Spotlight, so the Dock is not a launcher. A fresh Mac's Dock is full of Apple's own apps (Mail, Safari, Maps, Photos, Notes, Calendar, Contacts, Music, TV and more) that pull the user into Apple's ecosystem whether they use them or not. If the user opts in, omamac clears them and the Downloads stack out of the Dock, and pins nothing in their place. The Apple apps are **not uninstalled**: they stay in Applications and open as usual from Spotlight, they just stop taking up the Dock. The result, left to right: Finder, any apps the user pinned themselves, Trash, with running apps shown as usual. Finder and Trash always stay, since macOS doesn't allow removing them.
 
 **Afterwards,** the user manages everything through one command, `omamac`. The first run both installs and configures; afterwards, installing and configuring are separate commands. The user never has to remember a name: `omamac` alone asks what they want to do (install, remove, change a setting, switch the theme, update or check), and each command asks what it needs when nothing is named after it. Names are shortcuts for those who know them.
 
@@ -288,7 +288,7 @@ Decided by Tuna. Don't reopen these without a real contradiction.
 - `omamac uninstall` works per thing and restores the Mac to how it was before that thing; with nothing named, it asks which section, then what to remove. Core tools can't be uninstalled one by one (omamac says so and stops). omamac can't remove itself in v1: a known gap, in the Backlog.
 - omamac never touches git identity, SSH keys or GitHub login; the README covers them.
 - App Management for Ghostty is a manual README step; omamac checks for it before changing any installed app and stops with the click if it's missing.
-- Dock on opt-in: Finder, the user's own pinned apps, omamac's apps (Ghostty, the catalog apps in catalog order, then Docker Desktop), Trash. Apple's apps and the Downloads stack leave the Dock.
+- Dock on opt-in: Finder, the user's own pinned apps, Trash; omamac pins nothing. Apple's apps and the Downloads stack leave the Dock.
 - Reduce motion stays inside the desktops question, named openly in its text.
 - Supported: macOS 27 and later; tests run on the latest.
 - The Wispr Flow question doesn't mention macOS's built-in Dictation.
@@ -415,6 +415,7 @@ One line per decision: date, question, answer, who decided. Move the item out of
 - 2026-11-16 — git identity, SSH, GitHub login — never touched; README covers them — Tuna
 - 2026-11-16 — App Management — manual README step for Ghostty; omamac checks before changing apps and stops if missing — Tuna
 - 2026-11-16 — Dock — Finder, user's pinned apps, omamac's apps in catalog order, Trash; Downloads stack removed — Tuna
+- 2026-11-29 — Dock — keyboard first: omamac pins nothing; Finder, the user's own pins, Trash. Tiles an earlier omamac pinned leave once — Tuna
 - 2026-11-16 — Reduce motion — stays in the desktops question, named in its text — Tuna
 - 2026-11-16 — macOS versions — macOS 27 and later; tests on the latest — Tuna
 - 2026-11-16 — Built-in Dictation — not mentioned — Tuna

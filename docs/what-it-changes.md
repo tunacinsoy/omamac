@@ -48,7 +48,6 @@ The apps you chose, installed with Homebrew (casks) in Applications.
   - `macos-settings.tsv`: the earlier value of each macOS setting omamac changed;
   - `colima-service`: tells omamac it already started colima's service;
   - `dock-before.plist`: the Dock from before the cleanup;
-  - `dock-added`: the apps omamac has put in, or found in, the Dock. It never adds them again, so a tile you remove stays gone.
 
 ## The shell: zshrc
 
@@ -148,6 +147,8 @@ omamac asks macOS to read the trackpad settings again straight away. If a tap do
 If you chose it:
 
 - Once, Apple's apps and Downloads leave the Dock; your own items stay.
-- omamac's apps are added after them, and so is any app omamac installs later, but never one you took out.
+- omamac pins nothing, now or when it installs an app later: the Dock is Finder, the apps you pin yourself, and Trash. Apps open from Spotlight.
+- An omamac from before 2026-11-29 pinned its apps. Once, it takes out those it pinned (the ones that weren't in your Dock before the cleanup) and forgets its list, `dock-added`.
+- Uninstalling an app with omamac takes its tile out, so no empty tile is left.
 - Suggested and recent apps turn off (`com.apple.dock show-recents`).
 - The Dock from before is kept in `~/.local/state/omamac/dock-before.plist`.

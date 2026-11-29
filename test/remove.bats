@@ -791,18 +791,19 @@ DOCK_RECORD_REL=.local/state/omamac/dock-before.plist
 
 @test "uninstall vlc with dock=yes takes its tile out" {
   app_run apps_media vlc vlc
+  dock_seed "$(app_url VLC.app)"
   dock_on 'CHOICES[apps_media]=vlc'
   [[ "$(dock_urls persistent-apps)" == *"$(app_url VLC.app)"* ]]
   gum_answers no yes
   run omamac_uninstall vlc
   [ "$status" -eq 0 ]
   [[ "$(dock_urls persistent-apps)" != *VLC* ]]
-  [ "$(cat "$HOME/.local/state/omamac/dock-added")" = Ghostty.app ]
 }
 
 @test "uninstall vlc installed by hand keeps its tile" {
   choose apps_media vlc
   mkdir -p "$OMAMAC_TEST_APPLICATIONS/VLC.app"
+  dock_seed "$(app_url VLC.app)"
   dock_on 'CHOICES[apps_media]=vlc'
   gum_answers yes
   run omamac_uninstall vlc
@@ -813,6 +814,7 @@ DOCK_RECORD_REL=.local/state/omamac/dock-before.plist
 
 @test "uninstall docker-desktop with dock=yes takes its tile out" {
   dockered
+  dock_seed "$(app_url Docker.app)"
   dock_on 'CHOICES[docker]=docker-desktop'
   [[ "$(dock_urls persistent-apps)" == *"$(app_url Docker.app)"* ]]
   gum_answers no yes

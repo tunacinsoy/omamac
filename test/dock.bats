@@ -25,7 +25,7 @@ url() { echo "file://${APPS// /%20}/${1// /%20}/"; }
 
 count() { grep -c "^$1" "$STUB_LOG" || true; }
 
-@test "a first run cleans the Dock and adds omamac's apps" {
+@test "a first run cleans the Dock and adds nothing" {
   dock_seed file:///System/Applications/Mail.app/ \
     file:///System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/ \
     'file:///Applications/Keynote.app/|com.apple.iWork.Keynote' \
@@ -35,23 +35,12 @@ count() { grep -c "^$1" "$STUB_LOG" || true; }
   in_lib "$CHOOSE; settings_apply"
   [ "$status" -eq 0 ]
   [ "$(dock_urls persistent-apps)" = "file:///Applications/Things.app/
-spacer
-$(url Ghostty.app)
-$(url VLC.app)" ]
+spacer" ]
   [ "$(dock_urls persistent-others)" = file:///Users/x/Projects/ ]
   cmp "$RECORD" "$BATS_TEST_TMPDIR/seeded.plist"
-  [ "$(cat "$ADDED")" = "Ghostty.app
-VLC.app" ]
+  [ ! -e "$ADDED" ]
   [ "$(count 'defaults import com.apple.dock')" -eq 1 ]
   [ "$(count 'killall Dock')" -eq 1 ]
-}
-
-@test "a new tile holds only its type and URL" {
-  in_lib "$CHOOSE; settings_apply"
-  [ "$status" -eq 0 ]
-  [ "$(plutil -extract persistent-apps.0.tile-type raw "$PLIST")" = file-tile ]
-  [ "$(plutil -extract persistent-apps.0.tile-data.file-data._CFURLStringType raw "$PLIST")" = 15 ]
-  ! plutil -extract persistent-apps.0.tile-data.bundle-identifier raw "$PLIST"
 }
 
 @test "a second run changes nothing" {
@@ -66,82 +55,21 @@ VLC.app" ]
   cmp "$PLIST" "$BATS_TEST_TMPDIR/after.plist"
 }
 
-@test "an app the user pinned is kept once, and not put back once removed" {
-  dock_seed "$(url VLC.app)"
+@test "a pin made after the cleanup stays" {
   in_lib "$CHOOSE; settings_apply"
-  [ "$status" -eq 0 ]
-  [ "$(dock_urls persistent-apps)" = "$(url VLC.app)
-$(url Ghostty.app)" ]
-  grep -qx VLC.app "$ADDED"
-  dock_seed "$(url Ghostty.app)"
-  in_lib "$CHOOSE; settings_apply"
-  [ "$status" -eq 0 ]
-  [ "$(dock_urls persistent-apps)" = "$(url Ghostty.app)" ]
-}
-
-@test "a name with spaces gets %20, and its tile counts as there" {
-  mkdir -p "$APPS/Visual Studio Code.app"
-  in_lib "$CHOOSE; CHOICES[apps_developer]=vscode; settings_apply"
-  [ "$status" -eq 0 ]
-  [ "$(dock_urls persistent-apps | tail -1)" = "file://$APPS/Visual%20Studio%20Code.app/" ]
-  rm -f "$RECORD" "$ADDED"
-  dock_seed "file://$APPS/Visual%20Studio%20Code.app/"
-  in_lib "$CHOOSE; CHOICES[apps_developer]=vscode; settings_apply"
-  [ "$status" -eq 0 ]
-  [ "$(dock_urls persistent-apps | grep -c 'Visual%20Studio%20Code')" -eq 1 ]
-}
-
-@test "an app installed later is added after the others, the record kept" {
-  in_lib "$CHOOSE; settings_apply"
-  cp "$RECORD" "$BATS_TEST_TMPDIR/record.before"
-  mkdir -p "$APPS/Spotify.app"
+  user_tile persistent-apps "$(url VLC.app)"
   : > "$STUB_LOG"
-  in_lib 'CHOICES[dock]=yes; CHOICES[apps_media]="spotify vlc"; settings_apply'
-  [ "$status" -eq 0 ]
-  [ "$(dock_urls persistent-apps)" = "$(url Ghostty.app)
-$(url VLC.app)
-$(url Spotify.app)" ]
-  grep -qx Spotify.app "$ADDED"
-  [ "$(count 'defaults import')" -eq 1 ]
-  cmp "$RECORD" "$BATS_TEST_TMPDIR/record.before"
-}
-
-@test "an app from a run that failed before the Dock step is added next run" {
-  in_lib "$CHOOSE; settings_apply"
-  mkdir -p "$APPS/Spotify.app"
-  defaults write com.apple.dock show-recents -bool true
-  T_DEFAULTS_FAIL=com.apple.dock:show-recents in_lib 'CHOICES[dock]=yes; CHOICES[apps_media]="spotify vlc"; settings_apply'
-  [ "$status" -ne 0 ]
-  ! grep -qx Spotify.app "$ADDED"
-  in_lib 'CHOICES[dock]=yes; CHOICES[apps_media]="spotify vlc"; settings_apply'
-  [ "$status" -eq 0 ]
-  [ "$(dock_urls persistent-apps | tail -1)" = "$(url Spotify.app)" ]
-  grep -qx Spotify.app "$ADDED"
-}
-
-@test "Docker Desktop is added last" {
-  mkdir -p "$APPS/Docker.app"
-  in_lib "$CHOOSE; CHOICES[docker]=docker-desktop; settings_apply"
-  [ "$status" -eq 0 ]
-  [ "$(dock_urls persistent-apps)" = "$(url Ghostty.app)
-$(url VLC.app)
-$(url Docker.app)" ]
-}
-
-@test "an app not in Applications is not added" {
-  rm -rf "$APPS/VLC.app"
   in_lib "$CHOOSE; settings_apply"
   [ "$status" -eq 0 ]
-  [ "$(dock_urls persistent-apps)" = "$(url Ghostty.app)" ]
-  [ "$(cat "$ADDED")" = Ghostty.app ]
+  [ "$(dock_urls persistent-apps)" = "$(url VLC.app)" ]
+  [ "$(count 'defaults import')" -eq 0 ]
 }
 
 @test "a Dock without either array" {
   dock_seed
   in_lib "$CHOOSE; settings_apply"
   [ "$status" -eq 0 ]
-  [ "$(dock_urls persistent-apps)" = "$(url Ghostty.app)
-$(url VLC.app)" ]
+  [ -z "$(dock_urls persistent-apps)" ]
   [ -z "$(dock_urls persistent-others)" ]
 }
 
@@ -151,13 +79,11 @@ $(url VLC.app)" ]
   [ "$status" -ne 0 ]
   [[ "$output" == *"FAILED: cleaning up the Dock"* ]]
   [ ! -e "$RECORD" ]
-  [ ! -e "$ADDED" ]
   [ "$(dock_urls persistent-apps)" = file:///System/Applications/Mail.app/ ]
   in_lib "$CHOOSE; settings_apply"
   [ "$status" -eq 0 ]
   [ -f "$RECORD" ]
-  [ "$(dock_urls persistent-apps)" = "$(url Ghostty.app)
-$(url VLC.app)" ]
+  [ -z "$(dock_urls persistent-apps)" ]
 }
 
 @test "the copy is removed" {
@@ -181,6 +107,71 @@ $(url VLC.app)" ]
 user_tile() {
   plutil -extract "$1" raw "$PLIST" > /dev/null 2>&1 || plutil -insert "$1" -array "$PLIST"
   plutil -insert "$1" -xml "$(dock_tile file-tile "$2")" -append "$PLIST"
+}
+
+# old_omamac <before-url>… -- <pinned-url>… -- <dock-added line>…: the state an
+# omamac from before 2026-11-29 left: the record holds the first URLs, the
+# Dock holds them and the pinned ones, and dock-added lists the lines.
+old_omamac() {
+  local -a before=() pinned=() lines=()
+  while [ "$#" -gt 0 ] && [ "$1" != -- ]; do before+=("$1"); shift; done
+  shift
+  while [ "$#" -gt 0 ] && [ "$1" != -- ]; do pinned+=("$1"); shift; done
+  shift
+  lines=("$@")
+  dock_seed "${before[@]}"
+  mkdir -p "$(dirname "$RECORD")"
+  cp "$PLIST" "$RECORD"
+  local u
+  for u in "${pinned[@]}"; do user_tile persistent-apps "$u"; done
+  printf '%s\n' "${lines[@]}" > "$ADDED"
+}
+
+@test "retire removes omamac's tiles and keeps the user's" {
+  mkdir -p "$APPS/Visual Studio Code.app"
+  old_omamac file:///Applications/Things.app/ "$(url VLC.app)" \
+    -- "$(url Ghostty.app)" "$(url 'Visual Studio Code.app')" "$(url Ghostty.app)" \
+    -- VLC.app Ghostty.app 'Visual Studio Code.app'
+  : > "$STUB_LOG"
+  in_lib "$CHOOSE; settings_apply"
+  [ "$status" -eq 0 ]
+  [ "$(dock_urls persistent-apps)" = "file:///Applications/Things.app/
+$(url VLC.app)" ]
+  [ ! -e "$ADDED" ]
+  [ "$(count 'defaults import com.apple.dock')" -eq 1 ]
+  [ "$(count 'killall Dock')" -eq 1 ]
+}
+
+@test "retire with nothing to remove imports nothing" {
+  old_omamac file:///Applications/Things.app/ -- -- Spotify.app
+  : > "$STUB_LOG"
+  in_lib "$CHOOSE; settings_apply"
+  [ "$status" -eq 0 ]
+  [ ! -e "$ADDED" ]
+  [ "$(count 'defaults import')" -eq 0 ]
+}
+
+@test "retire: a failed import keeps dock-added" {
+  old_omamac file:///Applications/Things.app/ -- "$(url Ghostty.app)" -- Ghostty.app
+  T_DEFAULTS_FAIL=com.apple.dock:import in_lib "$CHOOSE; settings_apply"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"FAILED: cleaning up the Dock"* ]]
+  [ "$(cat "$ADDED")" = Ghostty.app ]
+  in_lib "$CHOOSE; settings_apply"
+  [ "$status" -eq 0 ]
+  [ "$(dock_urls persistent-apps)" = file:///Applications/Things.app/ ]
+  [ ! -e "$ADDED" ]
+}
+
+@test "a fresh run with a stale dock-added deletes it" {
+  dock_seed file:///System/Applications/Mail.app/
+  mkdir -p "$(dirname "$ADDED")"
+  echo VLC.app > "$ADDED"
+  in_lib "$CHOOSE; settings_apply"
+  [ "$status" -eq 0 ]
+  [ -z "$(dock_urls persistent-apps)" ]
+  [ ! -e "$ADDED" ]
+  [ "$(count 'defaults import com.apple.dock')" -eq 1 ]
 }
 
 @test "dock_restore puts both arrays back; a tile added since goes" {
@@ -232,7 +223,6 @@ user_tile() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"FAILED: putting the Dock back"* ]]
   [ -f "$RECORD" ]
-  [ -f "$ADDED" ]
 }
 
 @test "dock_restore: a damaged record leaves the Dock alone" {
@@ -248,26 +238,26 @@ user_tile() {
   [ -f "$RECORD" ]
 }
 
-@test "dock_remove_app takes the app's tile out and its line" {
+@test "dock_remove_app takes the app's tile out" {
   in_lib "$CHOOSE; settings_apply"
+  user_tile persistent-apps "$(url VLC.app)"
   : > "$STUB_LOG"
   in_lib "$CHOOSE; dock_remove_app VLC.app VLC"
   [ "$status" -eq 0 ]
-  [ "$(dock_urls persistent-apps)" = "$(url Ghostty.app)" ]
-  [ "$(cat "$ADDED")" = Ghostty.app ]
+  [ -z "$(dock_urls persistent-apps)" ]
   [ "$(count 'defaults import com.apple.dock')" -eq 1 ]
   [ "$(count 'killall Dock')" -eq 1 ]
 }
 
-@test "dock_remove_app: an app not in the Dock imports nothing, the line goes" {
+@test "dock_remove_app: an app not in the Dock imports nothing" {
   in_lib "$CHOOSE; settings_apply"
-  dock_seed "$(url Ghostty.app)"
+  user_tile persistent-apps "$(url Ghostty.app)"
   : > "$STUB_LOG"
   in_lib "$CHOOSE; dock_remove_app VLC.app VLC"
   [ "$status" -eq 0 ]
   [ "$(count 'defaults import')" -eq 0 ]
   [ "$(count killall)" -eq 0 ]
-  [ "$(cat "$ADDED")" = Ghostty.app ]
+  [ "$(dock_urls persistent-apps)" = "$(url Ghostty.app)" ]
 }
 
 @test "dock_remove_app with dock=no does not read the Dock" {
