@@ -273,6 +273,55 @@ FAKE_DOWNLOAD='d="$HOME/Library/Caches/Homebrew/downloads"; mkdir -p "$d"
   run ! grep -q '^gum spin' "$STUB_LOG"
 }
 
+@test "width: rows follow a narrower window, between 40 and 80 columns; plain text keeps 80" {
+  run kit 'echo "$UI_WIDTH"'
+  [ "$output" = 80 ]
+  export OMAMAC_TEST_UI_TERMINAL=1
+  COLUMNS=60 run kit 'echo "$UI_WIDTH"'
+  [ "$output" = 60 ]
+  COLUMNS=120 run kit 'echo "$UI_WIDTH"'
+  [ "$output" = 80 ]
+  COLUMNS=20 run kit 'echo "$UI_WIDTH"'
+  [ "$output" = 40 ]
+  # Not a number: the terminal says, else 80.
+  COLUMNS=abc run kit 'echo "$UI_WIDTH"'
+  [ "$output" -ge 40 ] && [ "$output" -le 80 ]
+}
+
+@test "download progress: at 60 columns the speed goes first and every frame fits" {
+  export OMAMAC_TEST_UI_TERMINAL=1 COLUMNS=60
+  run kit "ui_stages 13; ui_stage 'Tool upgrades'; ui_run_download closed 'Upgrading claude-code' bash -c '$FAKE_DOWNLOAD' _ 2 2 2"
+  [ "$status" -eq 0 ]
+  [[ "$(drawn)" == *"Tool upgrades    Upgrading claude-code · 6.0 MB"* ]]
+  [[ "$(drawn)" != *"MB/s"* ]]
+  [ "$(frame_widest)" -le 60 ]
+}
+
+@test "download progress: a title too long for the window ends in …" {
+  export OMAMAC_TEST_UI_TERMINAL=1 COLUMNS=44
+  run kit "ui_stages 13; ui_stage 'Tool upgrades'; ui_run_download closed 'Upgrading lazygit, mise, zoxide, ripgrep' sleep 0.5"
+  [ "$status" -eq 0 ]
+  [[ "$(drawn)" == *"Tool upgrades    Upgrading lazygit,…"* ]]
+  [ "$(frame_widest)" -eq 44 ]
+}
+
+@test "download progress: line wrap is off while the row draws, back on before it clears" {
+  export OMAMAC_TEST_UI_TERMINAL=1
+  run kit "ui_run_download closed 'Upgrading VLC' sleep 0.5"
+  [[ "$output" == $'\e[?7l'* ]]
+  [[ "$output" == *$'\e[?7h\r\e[K' ]]
+  run kit "ui_run_download open 'Upgrading VLC' sleep 0.5"
+  [[ "$output" == *$'\e[?7h\e[2A\r\e[K' ]]
+  # A failed command: wrap is on before the ✗ row and the Stopped box.
+  run kit 'ui_stages 2; ui_stage Apps; ui_run_download closed "Upgrading VLC" bash -c "sleep 0.5; false" || ui_stopped "run omamac update again"'
+  [[ "${output%%✗*}" == *$'\e[?7h'* ]]
+  # Stopped by a signal (Ctrl-C, a closed window): the EXIT trap turns it back on.
+  run kit 'ui_run_download closed "Upgrading VLC" bash -c "sleep 0.5; kill -TERM \$PPID; sleep 1"; echo finished'
+  [ "$status" -ne 0 ]
+  [[ "$output" != *finished* ]]
+  [[ "$output" == *$'\e[?7h'* ]]
+}
+
 @test "download progress: a partial download from before the command isn't counted" {
   export OMAMAC_TEST_UI_TERMINAL=1
   mkdir -p "$HOME/Library/Caches/Homebrew/downloads"

@@ -16,7 +16,8 @@ unset _ui_var
 # Decided once, here: a helper called inside $( … ) or >&2 must not switch
 # looks halfway. OMAMAC_TEST_UI_TERMINAL=1 forces the look, for tests only.
 if [ -n "${OMAMAC_TEST_UI_TERMINAL:-}" ] || [ -t 1 ]; then UI_TERM=1; else UI_TERM=0; fi
-# Everything fits an 80-column terminal, whatever the window's width.
+# Everything fits an 80-column terminal. In the terminal look a narrower
+# window gets narrower rows (_ui_width below).
 UI_WIDTH=80
 # A row's name column, wide enough for "Shell and theme".
 UI_NAME=16
@@ -41,6 +42,21 @@ ui_has_gum() { [ -x "$UI_GUM" ]; }
 # ui_term: the terminal look is on. Without gum there are no sheets or boxes,
 # so it is plain text.
 ui_term() { [ "$UI_TERM" -eq 1 ] && ui_has_gum; }
+
+# _ui_width: UI_WIDTH is the terminal's width, from COLUMNS or the terminal
+# itself, at most 80 and at least 40, so a row's wrapped column never goes
+# under its name column. 80 when neither says.
+_ui_width() {
+  local cols=${COLUMNS:-}
+  if ! [[ $cols =~ ^[1-9][0-9]*$ ]]; then
+    cols=$(stty size 2>/dev/null </dev/tty) || cols=''
+    cols=${cols#* }
+  fi
+  [[ $cols =~ ^[1-9][0-9]*$ ]] || cols=80
+  if [ "$cols" -gt 80 ]; then cols=80; elif [ "$cols" -lt 40 ]; then cols=40; fi
+  UI_WIDTH=$cols
+}
+[ "$UI_TERM" -eq 0 ] || _ui_width
 
 ui_step() {
   if ui_term; then
@@ -115,7 +131,9 @@ UI_BREW_DOWNLOADS=${HOMEBREW_CACHE:-$HOME/Library/Caches/Homebrew}/downloads
 # download, its output in the log. In the terminal look its row says how much
 # has come and how fast ("Upgrading Zoom · 142 MB · 3.1 MB/s"): a big app from
 # a slow server then reads as slow, not stuck. Homebrew gives no total, so
-# there is no percentage. closed is ui_run's spinner row, for the whole command.
+# there is no percentage. The row is one line at any window width: line wrap is
+# off while it draws, and it drops the speed, then the size, then the title's
+# end to fit. closed is ui_run's spinner row, for the whole command.
 # open is for a command that may ask for the password, which sudo asks on the
 # terminal itself (omamac never feeds or skips it). Its row also says what
 # Homebrew is doing ("removing the old version"), and keeps two empty lines
@@ -125,7 +143,7 @@ UI_BREW_DOWNLOADS=${HOMEBREW_CACHE:-$HOME/Library/Caches/Homebrew}/downloads
 # the line under it why. Plain text: ui_run or ui_run_open.
 ui_run_download() {
   local mode=$1 title=$2 name=$2 pid status=0 tick=0 drawn=0 asked=0 waiting=0
-  local start now bytes old_t old_b detail line offset=0 state LC_ALL=en_US.UTF-8
+  local start now bytes old_t old_b detail line offset=0 state fit room nowrap=0 LC_ALL=en_US.UTF-8
   local frames=(⣾ ⣽ ⣻ ⢿ ⡿ ⣟ ⣯ ⣷) samples=()
   shift 2
   if ! ui_term; then
@@ -135,6 +153,9 @@ ui_run_download() {
   _ui_lead
   local lead=$REPLY
   [ -z "$UI_STAGE_NAME" ] || printf -v title '%-*s %s' "$UI_NAME" "$UI_STAGE_NAME" "$title"
+  # A window resized since the last row counts.
+  _ui_width
+  room=$((UI_WIDTH - ${#lead} - 2))
   start=$EPOCHSECONDS
   # Homebrew's ==> lines from this command only: the log before it is older steps'.
   [ "$OMAMAC_LOG" = /dev/null ] || offset=$(stat -f %z "$OMAMAC_LOG" 2>/dev/null) || offset=0
@@ -187,10 +208,20 @@ ui_run_download() {
         [ -z "$REPLY" ] || detail=" · $REPLY"
       fi
     fi
-    line="$lead$UI_BLUE${frames[tick % ${#frames[@]}]}$UI_OFF $title"
-    # 80 columns: the speed goes first, then the size.
-    [ $((${#lead} + 2 + ${#title} + ${#detail})) -le "$UI_WIDTH" ] || detail=${detail% · *}
-    [ $((${#lead} + 2 + ${#title} + ${#detail})) -le "$UI_WIDTH" ] || detail=''
+    # The window's width: the speed goes first, then the size, then the
+    # title's end. Line wrap is off besides, so a row never takes two lines.
+    fit=$title
+    while [ -n "$detail" ] && [ $((room - ${#fit} - ${#detail})) -lt 0 ]; do detail=${detail% · *}; done
+    if [ "${#fit}" -gt "$room" ]; then
+      if [ "$room" -ge 2 ]; then fit="${fit:0:room-1}…"; else fit=''; fi
+    fi
+    line="$lead$UI_BLUE${frames[tick % ${#frames[@]}]}$UI_OFF $fit"
+    if [ "$drawn" -eq 0 ] && [ "$nowrap" -eq 0 ]; then
+      # Wrap comes back on when the row ends, or when omamac does (Ctrl-C too).
+      nowrap=1
+      trap 'printf "\e[?7h"' EXIT
+      printf '\e[?7l'
+    fi
     if [ "$mode" = closed ]; then
       printf '\r\e[K%s%s%s%s' "$line" "$UI_DIM" "$detail" "$UI_OFF"
     elif [ "$drawn" -eq 0 ]; then
@@ -205,6 +236,10 @@ ui_run_download() {
     sleep 0.2
   done
   wait "$pid" || status=$?
+  if [ "$nowrap" -eq 1 ]; then
+    printf '\e[?7h'
+    trap - EXIT
+  fi
   if [ "$drawn" -eq 1 ]; then
     if [ "$mode" = closed ]; then printf '\r\e[K'; else printf '\e[2A\r\e[K'; fi
   fi

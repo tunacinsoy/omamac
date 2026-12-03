@@ -88,7 +88,7 @@ update_choices() {
 # update_upgrade: upgrade, by name, the installed formulas omamac installs:
 # the core, bash, gum and the chosen cloud CLIs and coding agents (full names).
 update_upgrade() {
-  local list out pinned_list installed=() pinned=() kept=() name ids=() chosen=()
+  local list out pinned_list installed=() pinned=() kept=() name ids=() chosen=() title='Upgrading your tools'
   local -A is_pinned=()
   OMAMAC_STEP='upgrading your tools'
   list=$(core_where installed "${CORE_FORMULAS[@]}" bash gum)
@@ -121,18 +121,25 @@ update_upgrade() {
   [ "${#kept[@]}" -eq 0 ] || ui_info "Kept ${kept[*]} at the pinned version."
   # A bare brew upgrade would upgrade everything the user has.
   [ "${#installed[@]}" -gt 0 ] || return 0
-  # The terminal look names what is upgraded; brew outdated exits 1 when it lists any.
+  # The terminal look names what is upgraded, on the live row and the ✓ row;
+  # brew outdated exits 1 when it lists any.
   if ui_term; then
     out=$("$OMAMAC_BREW_PREFIX/bin/brew" outdated --formula --quiet "${installed[@]}" 2>>"$OMAMAC_LOG") || true
-    [ -z "$out" ] || { mapfile -t chosen <<< "$out"; UPDATE_TOOLS+=("${chosen[@]##*/}"); }
+    title='Checking your tools'
+    if [ -n "$out" ]; then
+      mapfile -t chosen <<< "$out"
+      chosen=("${chosen[@]##*/}")
+      UPDATE_TOOLS+=("${chosen[@]}")
+      title="Upgrading $(clis_join "${chosen[@]}")"
+    fi
   fi
-  ui_run_download closed "Upgrading your tools" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade "${installed[@]}"
+  ui_run_download closed "$title" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade "${installed[@]}"
 }
 
 # update_upgrade_casks: the chosen CLIs that are casks and installed, in one
 # greedy call, as casks update themselves and brew would otherwise skip them.
 update_upgrade_casks() {
-  local ids=() id list casks=() names=()
+  local ids=() id list casks=() names=() title='Upgrading the CLIs that are casks'
   mapfile -t ids < <(clis_chosen)
   OMAMAC_STEP='upgrading the CLI casks'
   for id in "${ids[@]}"; do
@@ -145,9 +152,14 @@ update_upgrade_casks() {
   for id in "${casks[@]}"; do names+=("${CLI_CASK[$id]}"); done
   if ui_term; then
     list=$("$OMAMAC_BREW_PREFIX/bin/brew" outdated --cask --greedy --quiet "${names[@]}" 2>>"$OMAMAC_LOG") || true
-    [ -z "$list" ] || { mapfile -t casks <<< "$list"; UPDATE_TOOLS+=("${casks[@]}"); }
+    title="Checking $(clis_join "${names[@]}")"
+    if [ -n "$list" ]; then
+      mapfile -t casks <<< "$list"
+      UPDATE_TOOLS+=("${casks[@]}")
+      title="Upgrading $(clis_join "${casks[@]}")"
+    fi
   fi
-  ui_run_download closed "Upgrading the CLIs that are casks" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade --cask --greedy "${names[@]}"
+  ui_run_download closed "$title" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade --cask --greedy "${names[@]}"
 }
 
 # update_upgrade_apps: upgrade the apps Homebrew manages and lists as outdated:

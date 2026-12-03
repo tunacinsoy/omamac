@@ -666,6 +666,41 @@ shown() { printf '%s\n' "$output" | uncoloured; }
   grep -q '^brew upgrade starship ' "$STUB_LOG"
 }
 
+@test "terminal look: the tools row names the tools it upgrades" {
+  "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install --cask gcloud-cli claude-code
+  choose cloud_clis gcloud
+  choose coding_agents claude-code
+  printf 'herdr\nclaude-code\n' > "$OMAMAC_TEST_BREW_PREFIX/outdated"
+  terminal_look
+  T_BREW_UPGRADE_SLEEP=0.5 run update
+  [ "$status" -eq 0 ]
+  [[ "$(drawn)" == *"Tool upgrades    Upgrading herdr"* ]]
+  [[ "$(drawn)" == *"Tool upgrades    Upgrading claude-code"* ]]
+  [[ "$(drawn)" != *"your tools"* ]]
+  [[ "$(drawn)" != *"that are casks"* ]]
+}
+
+@test "terminal look: nothing outdated, the tools row says it checks" {
+  "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install --cask gcloud-cli claude-code
+  choose cloud_clis gcloud
+  choose coding_agents claude-code
+  terminal_look
+  T_BREW_UPGRADE_SLEEP=0.5 run update
+  [ "$status" -eq 0 ]
+  [[ "$(drawn)" == *"Tool upgrades    Checking your tools"* ]]
+  [[ "$(drawn)" == *"Tool upgrades    Checking gcloud-cli, claude-code"* ]]
+}
+
+@test "plain text: the tools steps keep their titles" {
+  "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install --cask gcloud-cli
+  choose cloud_clis gcloud
+  echo herdr > "$OMAMAC_TEST_BREW_PREFIX/outdated"
+  run update
+  [ "$status" -eq 0 ]
+  grep -q -- '--title Upgrading your tools -- ' "$STUB_LOG"
+  grep -q -- '--title Upgrading the CLIs that are casks -- ' "$STUB_LOG"
+}
+
 @test "terminal look: nothing new to pull, and the languages get their stage" {
   choose languages go
   terminal_look
