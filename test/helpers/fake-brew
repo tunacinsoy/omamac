@@ -161,6 +161,8 @@ case "${1:-}" in
     done
     ;;
   upgrade)
+    # T_BREW_UPGRADE_SLEEP: every upgrade takes that long, so a live row draws.
+    [ -z "${T_BREW_UPGRADE_SLEEP:-}" ] || sleep "$T_BREW_UPGRADE_SLEEP"
     [ "${T_BREW_UPGRADE_FAIL:-0}" != 1 ] || [ "${2:-}" != --cask ] || { echo "Error: brew upgrade failed" >&2; exit 1; }
     # T_BREW_DOWNLOAD_MIB: a cask upgrade downloads that many MiB, as Homebrew
     # does, into a growing .incomplete file, in two halves 0.6 s apart.
