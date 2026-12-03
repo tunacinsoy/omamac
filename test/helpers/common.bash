@@ -35,6 +35,8 @@ setup_sandbox() {
   echo fake-tty > "$BATS_TEST_TMPDIR/tty"
   export OMAMAC_TEST_TTY="$BATS_TEST_TMPDIR/tty"
   export PATH="$STUB_DIR:$PATH"
+  # The terminal look sizes rows to the window; tests get 80, not the developer's pane.
+  export COLUMNS=80
   [ -x "$BASH5" ] || { echo "missing $BASH5" >&2; return 1; }
   # shellcheck disable=SC2016 # the single quotes are meant: bash 5 expands it
   [ "$("$BASH5" -c 'echo "${BASH_VERSINFO[0]}"')" -ge 5 ] || { echo "$BASH5 is older than 5" >&2; return 1; }
@@ -76,14 +78,18 @@ terminal_look() {
   export OMAMAC_TEST_UI_TERMINAL=1 T_REAL_GUM=$REAL_GUM
 }
 
-# uncoloured: stdin without its colour codes.
+# uncoloured: stdin without its colour codes or line-wrap switches.
 # A row a spinner drew and cleared (\r\e[K) is gone, as on a terminal. So are
 # the open row's two lines under it once \e[2A goes back up over them, and
 # its redraws between a saved and restored cursor (\e7 … \e8).
-uncoloured() { perl -ne 's/\e7.*?\e8//g; splice(@o, -2) if s/^\e\[2A//; s/^.*\r\e\[K//; s/\e\[[0-9;]*m//g; push @o, $_; END { print @o }'; }
+uncoloured() { perl -ne 's/\e7.*?\e8//g; s/\e\[\?7[hl]//g; splice(@o, -2) if s/^\e\[2A//; s/^.*\r\e\[K//; s/\e\[[0-9;]*m//g; push @o, $_; END { print @o }'; }
 # drawn: $output without its colour codes, every row a spinner drew kept.
 # shellcheck disable=SC2154 # bats sets output
 drawn() { printf '%s\n' "$output" | perl -pe 's/\e\[[0-9;]*m//g'; }
+
+# frame_widest: the widest frame a live row drew in $output, in columns: every
+# \r or newline starts a frame, escapes left out.
+frame_widest() { printf '%s' "$output" | perl -CS -0777 -ne 's/\e\[[0-9;?]*[A-Za-z]//g; s/\e[78]//g; for (split /[\r\n]/) { $m = length if length > $m } print $m + 0, "\n"'; }
 
 # widest: the widest line of stdin, in columns, colour codes left out.
 widest() { perl -CS -ne 's/\e\[[0-9;]*m//g; chomp; $m = length if length > $m; END { print $m + 0, "\n" }'; }
