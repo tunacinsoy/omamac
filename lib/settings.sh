@@ -367,8 +367,12 @@ settings_changed() {
 # any other error.
 settings_restore() {
   local t v out
-  if [ "$3" = absent ] && [ "$1" = pmset:ac ]; then
-    return 0
+  if [ "$1" = pmset:ac ]; then
+    # Nothing to put back, or already back: no password asked.
+    [ "$3" != absent ] || return 0
+    [ "$(settings_pmset_read "$2")" != "$3" ] || return 0
+    read -r t v <<< "$3"
+    settings_write "$1" "$2" "$t" "$v"
   elif [ "$3" = absent ] && [ "$1" = com.apple.symbolichotkeys ]; then
     settings_hotkey_put "$1" "$2" ''
   elif [ "$3" = absent ]; then

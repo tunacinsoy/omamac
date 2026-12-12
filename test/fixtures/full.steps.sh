@@ -130,6 +130,8 @@ omamac configure window-margins off
 omamac configure desktop-widgets off
 omamac configure tap-to-click off
 omamac configure tap-to-drag off
+# The first run wrote the charger's sleep and kept the earlier value.
+grep -qx $'pmset:ac\tsleep\tinteger\t1' ~/.local/state/omamac/macos-settings.tsv
 omamac configure stay-awake off
 choices=$(< ~/.local/state/omamac/choices.env)
 for line in apps_browsers= apps_communication= apps_media= apps_screen_recording= apps_storage= \

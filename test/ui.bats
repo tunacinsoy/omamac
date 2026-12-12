@@ -379,10 +379,11 @@ SUDO_WAITS='(exec -a sudo "$BASH" -c "printf Password: >&9; read -r -t 1.2 _ <&8
   [[ "$(drawn)" == *"Zoom, Google Drive need your Mac password"*"to run their installer."* ]]
 }
 
+# sudo is the command itself here (sudo pmset), asking on the first frame.
 @test "password: omamac's own sudo says omamac and why" {
   export OMAMAC_TEST_UI_TERMINAL=1
   run kit "exec 9>&1 8< <(sleep 3)
-    UI_PASSWORD_WHO=omamac UI_PASSWORD_WHY='to change a power setting' ui_run_open 'Stay awake on charger' bash -c '$SUDO_WAITS'"
+    UI_PASSWORD_WHO=omamac UI_PASSWORD_WHY='to change a power setting' ui_run_open 'Stay awake on charger' bash -c '${SUDO_WAITS:1:-1}'"
   [ "$status" -eq 0 ]
   [[ "$(drawn)" == *"omamac needs your Mac password"*"to change a power setting."* ]]
   [ "$(grep -o 'needs your Mac password' <<< "$output" | wc -l)" -eq 1 ]

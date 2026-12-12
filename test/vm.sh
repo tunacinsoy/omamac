@@ -153,7 +153,8 @@ before="test/fixtures/$fixture.before.sh"
 if [ -f "$before" ]; then
   step='before the first run'
   info "Running $before"
-  vm "set -o pipefail; f=\$(mktemp) && curl -fsSL $raw/$before -o \$f && zsh -eux -o pipefail \$f </dev/null"
+  # The ssh login, and one sudo (full sets the charger's sleep like a new Mac's).
+  OMAMAC_VM_MAX_PASSWORDS=2 vm "set -o pipefail; f=\$(mktemp) && curl -fsSL $raw/$before -o \$f && zsh -eux -o pipefail \$f </dev/null"
 fi
 
 # 4. The one-liner, in an interactive login shell: .zshrc loads as in a Terminal

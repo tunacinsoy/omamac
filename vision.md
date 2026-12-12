@@ -171,8 +171,8 @@ An app joins the catalog only if it installs cleanly as a cask with no prompt ot
 
 **Cap** is an open-source screen recorder (an alternative to Loom) and installs as the `cap` cask. It needs Screen Recording, and Camera and Microphone if used, granted on first launch; those clicks go in the end-of-run summary and the "After install" page (`docs/after-install.md`, linked from the README). Its account and any paid features stay with the app.
 
-**macOS desktop, Dock and trackpad settings**
-Seven yes/no questions, each applied with `defaults`:
+**macOS desktop, Dock, trackpad and power settings**
+Eight yes/no questions, each applied with `defaults` (stay awake on charger with `pmset`):
 - *Desktops:* desktops are not rearranged by recent use, switching to an app goes to its desktop, Ctrl 1 to Ctrl 6 jump to desktops 1 to 6, Reduce motion is on. The question's text names Reduce motion openly ("…and turns on Reduce motion, which shortens animations everywhere").
 - *Window margins:* tiled windows get margins between them.
 - *Desktop widgets:* widgets are hidden from the desktop (the Weather and other widgets a new Mac shows).
@@ -180,6 +180,7 @@ Seven yes/no questions, each applied with `defaults`:
 - *Dock auto-hide:* the Dock hides when not in use, leaving more of a 14-inch screen for work.
 - *Tap to click:* a light tap on the trackpad clicks, without pressing it down.
 - *Tap to drag:* tap twice, keep the finger down on the second tap, and move it to drag; lifting it drops. It is macOS's dragging "Without Drag Lock", chosen by Tuna over three-finger drag, which would also move the three-finger swipes to four fingers. With Drag Lock and three-finger drag stay out until someone asks; if they come, the question becomes a single choice of drag style.
+- *Stay awake on charger:* with the charger plugged in, the Mac doesn't sleep on its own (`pmset -c sleep 0`), so coding agents keep running while the user is away. The display still turns off, closing the lid still sleeps the Mac, and nothing changes on battery. Same wording on every Mac, including a Mac mini or Mac Studio, where it means the Mac never sleeps on its own. It is the one setting that needs the password: on the first install it runs first, while boot's password is still cached; later omamac asks only when the value has to change.
 - The user's previous values, including the full Dock layout, are saved first; `omamac configure <setting> off` restores them. `omamac doctor` reports any that drifted.
 - If macOS refuses a setting from Terminal (Reduce motion can be protected), omamac doesn't fail; the end-of-run summary gives the one click instead.
 - Creating desktops and assigning apps to them stay manual: macOS has no supported way to script either. The "After install" page (`docs/after-install.md`, linked from the README) says to make six desktops in Mission Control, each with a purpose (browser and chat, code and terminal, documents, monitoring, …), the opinion omakub and Omarchy share, then Assign To from each app's Dock menu.

@@ -219,6 +219,15 @@ ui_run_download() {
   _UI_LOG_POS=0
   _UI_LAST_BREW_LINE=''
   [ "$OMAMAC_LOG" = /dev/null ] || _UI_LOG_POS=$(stat -f %z "$OMAMAC_LOG" 2>/dev/null) || _UI_LOG_POS=0
+  if [ "$mode" = open ]; then
+    # The row is up before the command starts: a command that is sudo itself
+    # (omamac's sudo pmset) asks on its first frame, and the label needs the row.
+    _ui_fit_live_row "$room" "$title" ''
+    nowrap=1
+    _ui_wrap_off
+    _ui_draw_live_row open 0 "$lead$UI_BLUE${frames[0]}$UI_OFF $_UI_FIT_TITLE" ''
+    drawn=1 tick=1
+  fi
   # A background command's input would be /dev/null; <&0 keeps the terminal's.
   "$@" <&0 >>"$OMAMAC_LOG" 2>&1 &
   pid=$!

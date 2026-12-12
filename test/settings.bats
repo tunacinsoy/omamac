@@ -702,3 +702,15 @@ ac_sleep() { cat "$T_PMSET_DIR/ac-sleep" 2>/dev/null || echo absent; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"UNMET Stay awake on charger"* ]]
 }
+
+@test "stay awake: off with sleep already back to the earlier value: no sudo" {
+  echo 1 > "$T_PMSET_DIR/ac-sleep"
+  in_lib 'CHOICES[stay_awake]=yes; settings_apply'
+  [ "$status" -eq 0 ]
+  echo 1 > "$T_PMSET_DIR/ac-sleep"
+  : > "$STUB_LOG"
+  in_lib 'settings_uninstall stay_awake'
+  [ "$status" -eq 0 ]
+  [[ "$(stub_calls)" != *sudo* ]]
+  [ ! -e "$REC" ]
+}
