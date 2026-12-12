@@ -435,7 +435,7 @@ own_nvim() {
   healthy_mac
   echo 'colour=red' >> "$CHOICES_FILE"
   expect_fail "Your answers" "Delete that line"
-  [[ "$output" == *"line 23"* ]]
+  [[ "$output" == *"line 24"* ]]
 }
 
 @test "saved answers incomplete" {
@@ -513,6 +513,26 @@ settings_set() {
   expect_fail_all "Desktops as workspaces" "omamac update"
   [[ "$output" == *"Spaces order was changed since omamac set it"* ]]
   [[ "$output" == *"✓ Window margins"* ]]
+}
+
+@test "settings: stay awake on and AC sleep 0: ✓, no sudo" {
+  healthy_mac
+  choose stay_awake yes
+  echo 0 > "$T_PMSET_DIR/ac-sleep"
+  run doctor --all
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"✓ Stay awake on charger"* ]]
+  [[ "$(stub_calls)" != *sudo* ]]
+}
+
+@test "settings: stay awake on, AC sleep back to 1: ✗ with the fix and where" {
+  healthy_mac
+  choose stay_awake yes
+  echo 1 > "$T_PMSET_DIR/ac-sleep"
+  expect_fail_all "Stay awake on charger" "omamac update"
+  [[ "$output" == *"Stay awake on charger was changed since omamac set it"* ]]
+  printf '%s\n' "$output" | grep -qxF '    See: System Settings → Battery → Options'
+  [[ "$(stub_calls)" != *sudo* ]]
 }
 
 @test "settings: a Ctrl 1–6 shortcut turned off: ✗ naming it" {
