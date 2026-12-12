@@ -156,10 +156,10 @@ snapshot() {
   fresh_answers yes
   run install
   [ "$status" -eq 0 ]
-  [ "$(prompts | wc -l | tr -d ' ')" = 22 ]
+  [ "$(prompts | wc -l | tr -d ' ')" = 23 ]
   grep -qx 'apps_browsers=brave firefox' "$CHOICES_FILE"
   grep -qx 'docker=none' "$CHOICES_FILE"
-  [ "$(grep -c '=' "$CHOICES_FILE")" = 21 ]
+  [ "$(grep -c '=' "$CHOICES_FILE")" = 22 ]
   [ -e "$HOME/.config/omamac/zshrc" ]
   [[ "$output" == *"Theme: Tokyo Night"* ]]
 }
@@ -232,7 +232,7 @@ snapshot() {
   [ "$(prompts | wc -l | tr -d ' ')" = 2 ]
   grep -qx 'docker=docker-desktop' "$CHOICES_FILE"
   grep -qx 'apps_media=vlc' "$CHOICES_FILE"
-  [ "$(grep -c '=' "$CHOICES_FILE")" = 21 ]
+  [ "$(grep -c '=' "$CHOICES_FILE")" = 22 ]
 }
 
 @test "no on a re-run keeps the saved answers and says nothing about asking again" {
@@ -346,6 +346,25 @@ answer() { sed -i '' "s/^$1=.*/$1=$2/" "$CHOICES_FILE"; }
   [[ "$output" == *"ℹ Homebrew asks for your password once more, after you confirm, for: Zoom."* ]]
   [[ "$output" != *"Install?"* ]]
   run ! grep -q '^brew install --cask' "$STUB_LOG"
+}
+
+@test "stay awake is set before the password apps, while boot's password is cached" {
+  cp "$REPO_ROOT/test/fixtures/docker-desktop.env" "$CHOICES_FILE"
+  answer stay_awake yes
+  echo 1 > "$T_PMSET_DIR/ac-sleep"
+  : > "$STUB_LOG"
+  run install
+  [ "$status" -eq 0 ]
+  [ "$(cat "$T_PMSET_DIR/ac-sleep")" = 0 ]
+  [ "$(grep -c '^sudo pmset -c sleep 0$' "$STUB_LOG")" -eq 1 ]
+  [ "$(grep -nx 'sudo pmset -c sleep 0' "$STUB_LOG" | cut -d: -f1)" -lt "$(grep -nx 'brew install --cask zoom docker-desktop' "$STUB_LOG" | cut -d: -f1)" ]
+}
+
+@test "stay awake no: pmset is never written" {
+  echo 1 > "$T_PMSET_DIR/ac-sleep"
+  run install
+  [ "$status" -eq 0 ]
+  run ! grep -q '^pmset -c' "$STUB_LOG"
 }
 
 @test "no password app: no once-more line" {

@@ -367,12 +367,15 @@ _ui_reason() {
 # _ui_password_label <title> <lead>: sudo is waiting on the line
 # below the row's empty one. The row says who needs the password, that line
 # why; the cursor goes back to where sudo left it.
+# UI_PASSWORD_WHO and UI_PASSWORD_WHY, when set, name who and why instead
+# (omamac's own sudo pmset).
 _ui_password_label() {
-  local who=${1#* } lead=$2 verb=needs its=its pad row
+  local who=${UI_PASSWORD_WHO:-${1#* }} lead=$2 verb=needs its=its pad row
   # "Upgrading Zoom, Google Drive": several apps.
   if [[ $who == *,* || $who == *" and "* ]]; then verb=need its=their; fi
   _ui_brew_line_advance
   _ui_reason "$_UI_LAST_BREW_LINE" "$its"
+  [ -z "${UI_PASSWORD_WHY:-}" ] || REPLY="$UI_PASSWORD_WHY."
   if [ -n "$UI_STAGE_NAME" ]; then
     printf -v row '%s%s›%s %-*s %s%s %s your Mac password%s' "$lead" "$UI_YELLOW" "$UI_OFF" "$UI_NAME" "$UI_STAGE_NAME" "$UI_YELLOW" "$who" "$verb" "$UI_OFF"
     printf -v pad '%*s' $((${#lead} + 2 + UI_NAME + 1)) ''

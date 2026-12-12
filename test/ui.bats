@@ -379,6 +379,15 @@ SUDO_WAITS='(exec -a sudo "$BASH" -c "printf Password: >&9; read -r -t 1.2 _ <&8
   [[ "$(drawn)" == *"Zoom, Google Drive need your Mac password"*"to run their installer."* ]]
 }
 
+@test "password: omamac's own sudo says omamac and why" {
+  export OMAMAC_TEST_UI_TERMINAL=1
+  run kit "exec 9>&1 8< <(sleep 3)
+    UI_PASSWORD_WHO=omamac UI_PASSWORD_WHY='to change a power setting' ui_run_open 'Stay awake on charger' bash -c '$SUDO_WAITS'"
+  [ "$status" -eq 0 ]
+  [[ "$(drawn)" == *"omamac needs your Mac password"*"to change a power setting."* ]]
+  [ "$(grep -o 'needs your Mac password' <<< "$output" | wc -l)" -eq 1 ]
+}
+
 @test "password: a sudo that already runs its command gets no label" {
   export OMAMAC_TEST_UI_TERMINAL=1
   run kit "exec 9>&1
