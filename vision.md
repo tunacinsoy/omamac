@@ -171,8 +171,8 @@ An app joins the catalog only if it installs cleanly as a cask with no prompt ot
 
 **Cap** is an open-source screen recorder (an alternative to Loom) and installs as the `cap` cask. It needs Screen Recording, and Camera and Microphone if used, granted on first launch; those clicks go in the end-of-run summary and the "After install" page (`docs/after-install.md`, linked from the README). Its account and any paid features stay with the app.
 
-**macOS desktop, Dock and trackpad settings**
-Seven yes/no questions, each applied with `defaults`:
+**macOS desktop, Dock, trackpad and power settings**
+Eight yes/no questions, each applied with `defaults` (stay awake on charger with `pmset`):
 - *Desktops:* desktops are not rearranged by recent use, switching to an app goes to its desktop, Ctrl 1 to Ctrl 6 jump to desktops 1 to 6, Reduce motion is on. The question's text names Reduce motion openly ("…and turns on Reduce motion, which shortens animations everywhere").
 - *Window margins:* tiled windows get margins between them.
 - *Desktop widgets:* widgets are hidden from the desktop (the Weather and other widgets a new Mac shows).
@@ -180,6 +180,7 @@ Seven yes/no questions, each applied with `defaults`:
 - *Dock auto-hide:* the Dock hides when not in use, leaving more of a 14-inch screen for work.
 - *Tap to click:* a light tap on the trackpad clicks, without pressing it down.
 - *Tap to drag:* tap twice, keep the finger down on the second tap, and move it to drag; lifting it drops. It is macOS's dragging "Without Drag Lock", chosen by Tuna over three-finger drag, which would also move the three-finger swipes to four fingers. With Drag Lock and three-finger drag stay out until someone asks; if they come, the question becomes a single choice of drag style.
+- *Stay awake on charger:* with the charger plugged in, the Mac doesn't sleep on its own (`pmset -c sleep 0`), so coding agents keep running while the user is away. The display still turns off, closing the lid still sleeps the Mac, and nothing changes on battery. Same wording on every Mac, including a Mac mini or Mac Studio, where it means the Mac never sleeps on its own. It is the one setting that needs the password: on the first install it runs first, while boot's password is still cached; later omamac asks only when the value has to change.
 - The user's previous values, including the full Dock layout, are saved first; `omamac configure <setting> off` restores them. `omamac doctor` reports any that drifted.
 - If macOS refuses a setting from Terminal (Reduce motion can be protected), omamac doesn't fail; the end-of-run summary gives the one click instead.
 - Creating desktops and assigning apps to them stay manual: macOS has no supported way to script either. The "After install" page (`docs/after-install.md`, linked from the README) says to make six desktops in Mission Control, each with a purpose (browser and chat, code and terminal, documents, monitoring, …), the opinion omakub and Omarchy share, then Assign To from each app's Dock menu.
@@ -293,7 +294,7 @@ Decided by Tuna. Don't reopen these without a real contradiction.
 - Supported: macOS 27 and later; tests run on the latest.
 - The Wispr Flow question doesn't mention macOS's built-in Dictation.
 - The VM loop runs on Tuna's Mac via a script; bats runs in GitHub Actions. Each PR's VM run covers only what it touches (about 30 minutes); the full run happens before release. Test VMs are deleted after every run.
-- Window margins and Dock auto-hide are in v1, each as its own yes/no question; the macOS settings are seven questions: desktops, window margins, desktop widgets, Dock, Dock auto-hide, Tap to click, tap to drag (the last two since 2026-11-25).
+- Window margins and Dock auto-hide are in v1, each as its own yes/no question; the macOS settings are eight questions: desktops, window margins, desktop widgets, Dock, Dock auto-hide, Tap to click, tap to drag (those two since 2026-11-25), stay awake on charger (since 2026-12-12).
 - Releases: `main` is what everyone installs, so every merge that changes what users get is a release. The PR title's type decides it (Conventional Commits: `feat` minor, `fix`/`perf`/`revert` patch, `!` major, the minor before 1.0; `docs`/`test`/`chore`/`ci`/`refactor`/`build`/`style` none), PRs are squash-merged, and a workflow tags the merge and publishes a GitHub release whose notes are the PR description's first paragraph. No stable branch or channels for now.
 - `omamac update` follows omawsl's model: `git pull --ff-only` on `main`, timestamped migrations, regenerate configs, `brew upgrade` and `mise upgrade` for the user's choices only. Cloud CLI and coding agent casks are upgraded with `--greedy`; apps (Ghostty, Docker Desktop, the catalog) update themselves and are upgraded only when Homebrew lists them as outdated.
 - `omamac doctor` is a doctor, not an alarm: ✓, ✗ or ℹ per check, each with why and the one fix; it only reports.
@@ -471,3 +472,4 @@ One line per decision: date, question, answer, who decided. Move the item out of
 - 2026-11-27 — Password prompt — a Homebrew step that may ask keeps a live row (download, then "removing the old version" or "installing the new version"); when sudo waits, the row says "Spotify needs your Mac password" with the reason under it, right above sudo's own prompt; the "Homebrew may ask" lines go. omamac still never feeds or skips the prompt (no `SUDO_ASKPASS`) — Tuna (how: Claude)
 - 2026-11-27 — Window switcher — AltTab joins Productivity; picking it makes Cmd+Tab open AltTab, so two windows of one app (a private and a normal Brave window, two VS Code windows) can be told apart; written once at install and adoption, uninstall gives Cmd+Tab back — Tuna
 - 2026-12-03 — Live progress row — one line at any window width: rows follow a window narrower than 80 columns, line wrap is off while the row draws, and it drops the speed, then the size, then the title's end; the update row names the tools it upgrades ("Upgrading claude-code", not "the CLIs that are casks") — Tuna (how: Claude)
+- 2026-12-12 — Stay awake on charger — eighth macOS setting, `pmset -c sleep 0` (the display still sleeps, the lid still sleeps the Mac, battery unchanged), same wording on every Mac; written first in the install steps so boot's password covers it; off puts back the earlier value — Tuna (how: Claude)

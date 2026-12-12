@@ -9,8 +9,11 @@ dock_urls() {
 }
 # dread <domain> <key>: defaults read; a currentHost:<domain> is that domain
 # for this Mac only, as lib/settings.sh names it.
+# pmset:ac <key> is pmset's charger value, from the AC Power section.
 dread() {
-  if [[ $1 == currentHost:* ]]; then defaults -currentHost read "${1#currentHost:}" "$2"; else defaults read "$1" "$2"; fi
+  if [[ $1 == pmset:ac ]]; then
+    pmset -g custom | awk -v k="$2" '/^[^ \t]/ { ac = ($0 ~ /^AC Power/); next } ac && $1 == k { v = $2 } END { if (v == "") exit 1; print v }'
+  elif [[ $1 == currentHost:* ]]; then defaults -currentHost read "${1#currentHost:}" "$2"; else defaults read "$1" "$2"; fi
 }
 settings_now() {
   while read -r domain key _; do
@@ -127,10 +130,13 @@ omamac configure window-margins off
 omamac configure desktop-widgets off
 omamac configure tap-to-click off
 omamac configure tap-to-drag off
+# The first run wrote the charger's sleep and kept the earlier value.
+grep -qx $'pmset:ac\tsleep\tinteger\t1' ~/.local/state/omamac/macos-settings.tsv
+omamac configure stay-awake off
 choices=$(< ~/.local/state/omamac/choices.env)
 for line in apps_browsers= apps_communication= apps_media= apps_screen_recording= apps_storage= \
   apps_developer= apps_ai= apps_productivity= wispr_flow=no desktops=no window_margins=no \
-  desktop_widgets=no dock=no dock_autohide=no tap_to_click=no tap_to_drag=no languages= cloud_clis= coding_agents= docker=none; do
+  desktop_widgets=no dock=no dock_autohide=no tap_to_click=no tap_to_drag=no stay_awake=no languages= cloud_clis= coding_agents= docker=none; do
   [[ $'\n'$choices$'\n' == *$'\n'$line$'\n'* ]]
 done
 

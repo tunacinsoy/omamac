@@ -36,7 +36,7 @@ If you know what you want:
 
 ## omamac configure
 
-`omamac configure` turns one of the seven macOS settings on or off: desktops as workspaces, window margins, desktop widgets, Dock cleanup, Dock auto-hide, Tap to click and tap to drag.
+`omamac configure` turns one of the eight macOS settings on or off: desktops as workspaces, window margins, desktop widgets, Dock cleanup, Dock auto-hide, Tap to click, tap to drag and stay awake on charger. Stay awake on charger asks for your Mac password when it changes the setting.
 
 - With no name, it lists them, each with whether it's on or off. Pick one, and it shows what changes and asks "Turn on …?" or "Turn off …?".
 - `omamac configure dock-autohide` asks only about that one.

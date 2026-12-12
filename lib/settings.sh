@@ -1,7 +1,7 @@
 # shellcheck shell=bash disable=SC2034 # OMAMAC_STEP is read by the caller's ERR trap; SETTINGS_REFUSED by install_summary
 # The macOS settings behind the yes/no answers `desktops`, `window_margins`,
-# `desktop_widgets`, `dock`, `dock_autohide`, `tap_to_click` and
-# `tap_to_drag`.
+# `desktop_widgets`, `dock`, `dock_autohide`, `tap_to_click`, `tap_to_drag`
+# and `stay_awake`.
 # Sourced after lib/ui.sh, lib/questions.sh and lib/choices.sh, before lib/dock.sh
 # (settings_apply calls its dock_apply) and lib/apply.sh.
 # Each key is "domain key type value"; the type is the word `defaults read-type`
@@ -13,9 +13,12 @@
 # does the Dock. Type `hotkey` is the shortcut on, its value the key code (1 to
 # 6 are 18, 19, 20, 21, 23, 22). Any other entry reads as `json` and its plutil
 # JSON, so uninstall puts it back exactly.
+# The domain pmset:ac is pmset's values for the charger (AC Power), read from
+# `pmset -g custom` and written with `sudo pmset -c`, the one setting that
+# needs the password. pmset has no delete, so putting back "absent" leaves it.
 
-# The seven answers, in table order; omamac configure turns each on or off.
-SETTINGS_ANSWERS=(desktops window_margins desktop_widgets dock dock_autohide tap_to_click tap_to_drag)
+# The eight answers, in table order; omamac configure turns each on or off.
+SETTINGS_ANSWERS=(desktops window_margins desktop_widgets dock dock_autohide tap_to_click tap_to_drag stay_awake)
 
 SETTINGS_KEYS_desktops=(
   "com.apple.dock mru-spaces boolean false"
@@ -60,6 +63,10 @@ SETTINGS_KEYS_tap_to_drag=(
   "com.apple.driver.AppleBluetoothMultitouch.trackpad DragLock boolean false"
   "com.apple.driver.AppleBluetoothMultitouch.trackpad TrackpadThreeFingerDrag boolean false"
 )
+# The Mac doesn't sleep on its own on the charger; the display still does.
+SETTINGS_KEYS_stay_awake=(
+  "pmset:ac sleep integer 0"
+)
 SETTINGS_REFUSED=0
 SETTINGS_DOCK=0
 SETTINGS_ACTIVATE=0
@@ -98,6 +105,7 @@ _settings_defaults_err() {
 settings_read() {
   local out type rc=0
   [ "$1" != com.apple.symbolichotkeys ] || { settings_hotkey_read "$1" "$2"; return; }
+  [ "$1" != pmset:ac ] || { settings_pmset_read "$2"; return; }
   if ! out=$(settings_defaults read "$1" "$2" 2>&1); then
     _settings_defaults_err "$out" || rc=$?
     [ "$rc" -eq 2 ] && { echo absent; return 0; }
@@ -132,6 +140,12 @@ settings_write() {
     hotkey) _settings_hotkey_json "$4"; settings_hotkey_put "$1" "$2" "$REPLY"; return ;;
     json) settings_hotkey_put "$1" "$2" "$4"; return ;;
   esac
+  if [ "$1" = pmset:ac ]; then
+    # sudo asks on the terminal itself; the live row says who and why.
+    UI_PASSWORD_WHO=omamac UI_PASSWORD_WHY='to change a power setting' \
+      ui_run_open "Stay awake on charger" sudo pmset -c "$2" "$4"
+    return
+  fi
   [ "$3" != boolean ] || flag=-bool
   if ! out=$(settings_defaults write "$1" "$2" "$flag" "$4" 2>&1); then
     case $out in
@@ -139,6 +153,18 @@ settings_write() {
       *) echo "$out" >&2; return 1 ;;
     esac
   fi
+}
+
+# settings_pmset_read <key>: "integer <n>" from the AC Power section of
+# `pmset -g custom`, or "absent". No sudo: reading is open to everyone.
+settings_pmset_read() {
+  local out
+  out=$(pmset -g custom) || return 1
+  awk -v k="$1" '
+    /^[^ \t]/ { ac = ($0 ~ /^AC Power/) ; next }
+    ac && $1 == k { v = $2 }
+    END { if (v ~ /^[0-9]+$/) print "integer " v; else print "absent" }
+  ' <<< "$out"
 }
 
 # _settings_hotkey_json <key code>: sets REPLY to the shortcut JSON (Ctrl + key).
@@ -234,6 +260,7 @@ _settings_label() {
     autohide) REPLY="Dock auto-hide" ;;
     Clicking | com.apple.mouse.tapBehavior) REPLY="Tap to click" ;;
     Dragging | DragLock | TrackpadThreeFingerDrag) REPLY="Tap to drag" ;;
+    sleep) REPLY="Stay awake on charger" ;;
     *) REPLY=$1 ;;
   esac
 }
@@ -316,6 +343,7 @@ _settings_apply_hotkeys() {
 settings_one() {
   local d=$1 k=$2 t=$3 v=$4 cur rc=0
   OMAMAC_STEP="setting $k in $d"
+  if [ "$d" = pmset:ac ]; then _settings_label "$k"; OMAMAC_STEP="setting $REPLY"; fi
   cur=$(settings_read "$d" "$k") || rc=$?
   [ "$rc" -eq 0 ] || return "$rc"
   ! settings_same "$cur" "$t" "$v" || return 0
@@ -339,7 +367,13 @@ settings_changed() {
 # any other error.
 settings_restore() {
   local t v out
-  if [ "$3" = absent ] && [ "$1" = com.apple.symbolichotkeys ]; then
+  if [ "$1" = pmset:ac ]; then
+    # Nothing to put back, or already back: no password asked.
+    [ "$3" != absent ] || return 0
+    [ "$(settings_pmset_read "$2")" != "$3" ] || return 0
+    read -r t v <<< "$3"
+    settings_write "$1" "$2" "$t" "$v"
+  elif [ "$3" = absent ] && [ "$1" = com.apple.symbolichotkeys ]; then
     settings_hotkey_put "$1" "$2" ''
   elif [ "$3" = absent ]; then
     if ! out=$(settings_defaults delete "$1" "$2" 2>&1); then
@@ -393,7 +427,7 @@ settings_unit() {
 }
 
 # settings_apply [<answer>…]: set the answers that are yes; with none named,
-# all seven. A full run says a ✓ row per answer; omamac configure, which names
+# all eight. A full run says a ✓ row per answer; omamac configure, which names
 # one, says its own.
 settings_apply() {
   local answer line d k t v rc unit=() hotkeys=() answers=("$@")
@@ -501,6 +535,7 @@ settings_what() {
     dock_autohide) echo "your earlier Dock auto-hide setting" ;;
     tap_to_click) echo "your earlier Tap to click setting" ;;
     tap_to_drag) echo "your earlier dragging setting" ;;
+    stay_awake) echo "your earlier sleep-on-charger setting" ;;
     *) echo "your earlier window-margin setting" ;;
   esac
 }

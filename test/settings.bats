@@ -628,3 +628,89 @@ three_finger_drag=$1/" "$REPO_ROOT/test/fixtures/bare.env" > "$f"
   [ "$(grep -c '^defaults export com.apple.symbolichotkeys ' "$STUB_LOG")" -eq 1 ]
   [ "$(grep -c '^defaults import com.apple.symbolichotkeys ' "$STUB_LOG")" -eq 1 ]
 }
+
+# ac_sleep: the fake's AC sleep value, or "absent".
+ac_sleep() { cat "$T_PMSET_DIR/ac-sleep" 2>/dev/null || echo absent; }
+
+@test "stay awake: AC sleep 1 becomes 0, recorded, one sudo pmset" {
+  echo 1 > "$T_PMSET_DIR/ac-sleep"
+  in_lib 'CHOICES[stay_awake]=yes; settings_apply'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Stay awake on charger"* ]]
+  [ "$(ac_sleep)" = 0 ]
+  [ "$(cat "$REC")" = "pmset:ac${TAB}sleep${TAB}integer${TAB}1" ]
+  [ "$(grep -c '^sudo pmset -c sleep 0$' "$STUB_LOG")" -eq 1 ]
+}
+
+@test "stay awake: already 0, no sudo and no record" {
+  echo 0 > "$T_PMSET_DIR/ac-sleep"
+  in_lib 'CHOICES[stay_awake]=yes; settings_apply'
+  [ "$status" -eq 0 ]
+  [[ "$(stub_calls)" != *sudo* ]]
+  [ ! -e "$REC" ]
+  in_lib 'settings_uninstall stay_awake'
+  [ "$status" -eq 0 ]
+  [[ "$(stub_calls)" != *sudo* ]]
+  [ "$(ac_sleep)" = 0 ]
+}
+
+@test "stay awake: off puts the earlier value back, record gone" {
+  echo 5 > "$T_PMSET_DIR/ac-sleep"
+  in_lib 'CHOICES[stay_awake]=yes; settings_apply'
+  [ "$status" -eq 0 ]
+  in_lib 'settings_uninstall stay_awake'
+  [ "$status" -eq 0 ]
+  [ "$(ac_sleep)" = 5 ]
+  [ ! -e "$REC" ]
+}
+
+@test "stay awake: sudo fails, nothing recorded, step named" {
+  echo 1 > "$T_PMSET_DIR/ac-sleep"
+  stub sudo 'exit 1'
+  in_lib 'CHOICES[stay_awake]=yes; settings_apply'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"FAILED: setting Stay awake on charger"* ]]
+  [ "$(ac_sleep)" = 1 ]
+  [ ! -e "$REC" ]
+}
+
+@test "stay awake: the battery sleep line is not the AC one" {
+  echo 10 > "$T_PMSET_DIR/ac-sleep"
+  in_lib 'settings_read pmset:ac sleep'
+  [ "$status" -eq 0 ]
+  [ "$output" = "integer 10" ]
+}
+
+@test "stay awake: no AC section reads absent; off leaves it, no sudo" {
+  touch "$T_PMSET_DIR/no-ac"
+  in_lib 'settings_read pmset:ac sleep'
+  [ "$output" = absent ]
+  rm "$T_PMSET_DIR/no-ac"
+  in_lib 'CHOICES[stay_awake]=yes; settings_apply'
+  [ "$status" -eq 0 ]
+  [ "$(cat "$REC")" = "pmset:ac${TAB}sleep${TAB}absent" ]
+  : > "$STUB_LOG"
+  in_lib 'settings_uninstall stay_awake'
+  [ "$status" -eq 0 ]
+  [ "$(ac_sleep)" = 0 ]
+  [[ "$(stub_calls)" != *sudo* ]]
+}
+
+@test "stay awake: settings_check names it when sleep is back on" {
+  echo 1 > "$T_PMSET_DIR/ac-sleep"
+  in_lib 'settings_check stay_awake; echo "UNMET ${SETTINGS_UNMET[*]:-}"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"UNMET Stay awake on charger"* ]]
+}
+
+@test "stay awake: off with sleep already back to the earlier value: no sudo" {
+  echo 1 > "$T_PMSET_DIR/ac-sleep"
+  in_lib 'CHOICES[stay_awake]=yes; settings_apply'
+  [ "$status" -eq 0 ]
+  echo 1 > "$T_PMSET_DIR/ac-sleep"
+  : > "$STUB_LOG"
+  in_lib 'settings_uninstall stay_awake'
+  [ "$status" -eq 0 ]
+  [[ "$(stub_calls)" != *sudo* ]]
+  [ ! -e "$REC" ]
+}

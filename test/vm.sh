@@ -41,7 +41,7 @@ fi
 steps_passwords=$brew_passwords
 if [ -f "$TEST_DIR/fixtures/$fixture.steps-passwords" ]; then
   steps_passwords=$(<"$TEST_DIR/fixtures/$fixture.steps-passwords")
-  [[ $steps_passwords =~ ^[0-9]$ ]] || refuse "test/fixtures/$fixture.steps-passwords must hold one digit"
+  [[ $steps_passwords =~ ^[0-9]{1,2}$ ]] || refuse "test/fixtures/$fixture.steps-passwords must hold a number up to 99"
 fi
 cd "$TEST_DIR/.."
 changes=$(git status --porcelain)
@@ -153,7 +153,8 @@ before="test/fixtures/$fixture.before.sh"
 if [ -f "$before" ]; then
   step='before the first run'
   info "Running $before"
-  vm "set -o pipefail; f=\$(mktemp) && curl -fsSL $raw/$before -o \$f && zsh -eux -o pipefail \$f </dev/null"
+  # The ssh login, and one sudo (full sets the charger's sleep like a new Mac's).
+  OMAMAC_VM_MAX_PASSWORDS=2 vm "set -o pipefail; f=\$(mktemp) && curl -fsSL $raw/$before -o \$f && zsh -eux -o pipefail \$f </dev/null"
 fi
 
 # 4. The one-liner, in an interactive login shell: .zshrc loads as in a Terminal

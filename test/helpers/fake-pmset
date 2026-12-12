@@ -1,0 +1,24 @@
+#!/bin/bash
+# Test double for macOS `pmset`. Bash 3.2 safe. State under $T_PMSET_DIR:
+# ac-sleep holds the AC `sleep` value (no file: no AC sleep line); no-ac
+# present: `pmset -g custom` has no AC Power section.
+# T_PMSET_FAIL=1: writes fail.
+# Supports `pmset -g custom` and `pmset -c sleep <n>`.
+dir="${T_PMSET_DIR:?fake-pmset needs T_PMSET_DIR}"
+[ -z "${STUB_LOG:-}" ] || echo "pmset $*" >> "$STUB_LOG"
+
+case "${1:-} ${2:-}" in
+  '-g custom')
+    printf 'Battery Power:\n sleep                1\n displaysleep         2\n'
+    [ ! -e "$dir/no-ac" ] || exit 0
+    printf 'AC Power:\n displaysleep         10\n'
+    [ ! -f "$dir/ac-sleep" ] || printf ' sleep                %s\n' "$(cat "$dir/ac-sleep")"
+    printf ' tcpkeepalive         1\n'
+    ;;
+  '-c sleep')
+    [ -z "${T_PMSET_FAIL:-}" ] || { echo "pmset: write failed" >&2; exit 1; }
+    mkdir -p "$dir"
+    echo "${3:?}" > "$dir/ac-sleep"
+    ;;
+  *) echo "fake-pmset: unsupported '$*'" >&2; exit 1 ;;
+esac

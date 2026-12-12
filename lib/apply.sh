@@ -109,7 +109,12 @@ apply_stage_done() {
 apply_all() {
   # Here, not in a step: the password step adds Docker Desktop's note.
   DOCKER_NOTES=()
-  # First: Homebrew may ask for the password (Zoom, Google Drive, Docker
+  # Before anything: stay awake on charger runs sudo pmset, and on the first
+  # install boot's sudo -v is still cached here; Homebrew's password step
+  # below resets it. The macOS stage reads it again and only says ✓.
+  OMAMAC_STEP='turning on Stay awake on charger'
+  settings_apply stay_awake
+  # Then: Homebrew may ask for the password (Zoom, Google Drive, Docker
   # Desktop), so ask while the user is still at the keyboard. It needs no
   # earlier step; neither does Docker (colima's service check reads jq from
   # /usr/bin on macOS 27, not Homebrew's).

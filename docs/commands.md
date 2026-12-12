@@ -43,7 +43,7 @@ With no name, it asks which section (only the ones with something omamac install
 
 ## omamac configure
 
-With no name, it lists the seven settings, each with whether it's on or off. Pick one, and it shows what changes and asks "Turn on …?" or "Turn off …?".
+With no name, it lists the eight settings, each with whether it's on or off. Pick one, and it shows what changes and asks "Turn on …?" or "Turn off …?".
 
 `omamac configure <setting>` asks only about that one. `omamac configure <setting> on` or `off` asks nothing.
 

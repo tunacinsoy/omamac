@@ -81,6 +81,8 @@ question tap_to_click yesno "Tap to click" "Click with a tap on the trackpad?"
 question_help tap_to_click "A light tap clicks, as on a phone, so you don't have to press the trackpad down."
 question tap_to_drag yesno "Tap to drag" "Drag with a double tap on the trackpad?"
 question_help tap_to_drag "Tap twice and keep your finger down on the second tap, then move it to drag a window or select text; lift it to drop. It's macOS's dragging without Drag Lock."
+question stay_awake yesno "Stay awake on charger" "Keep the Mac awake while it's charging?"
+question_help stay_awake "With the charger plugged in, the Mac doesn't sleep on its own, so agents keep running while you're away. The screen still turns off, and closing the lid still puts it to sleep."
 question languages multi Languages "Programming languages" \
   "Ruby on Rails:ruby" Node.js:node Go:go Python:python Elixir:elixir Rust:rust Java:java
 question cloud_clis multi "Cloud CLIs" "Cloud command-line tools" \
