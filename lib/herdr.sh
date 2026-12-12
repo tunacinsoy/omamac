@@ -21,3 +21,12 @@ herdr_user_config() {
   [ -L "$f" ] || { [ -e "$f" ] && [ "$(<"$f")" != 'onboarding = false' ]; } ||
     { [ -n "${HERDR_CONFIG_PATH+set}" ] && [ "$HERDR_CONFIG_PATH" != "$OMAMAC_HERDR_FILE" ]; }
 }
+
+# herdr_reload: tell a running herdr server to read its config again. A no-op
+# when herdr isn't installed or no server runs; any output goes to the log.
+# Homebrew's herdr by its path: install may run before PATH has it.
+herdr_reload() {
+  local herdr=$OMAMAC_BREW_PREFIX/bin/herdr
+  [ -x "$herdr" ] || return 0
+  "$herdr" server reload-config >> "$OMAMAC_LOG" 2>&1 || true
+}

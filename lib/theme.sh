@@ -130,7 +130,7 @@ theme_signal() {
 theme_reload() {
   OMAMAC_STEP="reloading what is running"
   theme_signal ghostty btop
-  herdr server reload-config >> "$OMAMAC_LOG" 2>&1 || true
+  herdr_reload
 }
 
 # theme_run [<id>]: CHOICES is loaded. Save the theme first, then always apply it,
