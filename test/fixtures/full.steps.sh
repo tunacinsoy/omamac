@@ -28,7 +28,7 @@ checkout=~/.local/share/omamac
 mise=/opt/homebrew/bin/mise
 # The catalog in catalog order (lib/questions.sh), then Wispr Flow.
 ids=(brave chrome firefox whatsapp telegram signal discord slack zoom spotify vlc cap dropbox google-drive vscode
-  claude chatgpt copilot antigravity raycast obsidian alt-tab wispr-flow)
+  claude chatgpt copilot antigravity raycast obsidian alt-tab tailscale wispr-flow)
 # Each coding agent as <id>:<its command>.
 agents=(claude-code:claude antigravity-cli:agy opencode:opencode)
 
@@ -129,7 +129,7 @@ omamac configure tap-to-click off
 omamac configure tap-to-drag off
 choices=$(< ~/.local/state/omamac/choices.env)
 for line in apps_browsers= apps_communication= apps_media= apps_screen_recording= apps_storage= \
-  apps_developer= apps_ai= apps_productivity= wispr_flow=no desktops=no window_margins=no \
+  apps_developer= apps_ai= apps_productivity= apps_remote_access= wispr_flow=no desktops=no window_margins=no \
   desktop_widgets=no dock=no dock_autohide=no tap_to_click=no tap_to_drag=no languages= cloud_clis= coding_agents= docker=none; do
   [[ $'\n'$choices$'\n' == *$'\n'$line$'\n'* ]]
 done

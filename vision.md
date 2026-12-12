@@ -163,6 +163,7 @@ Because omamac runs natively on the host, it can install real desktop apps as Ho
 | Developer | VS Code |
 | AI apps | Claude, ChatGPT (includes Codex), GitHub Copilot, Antigravity |
 | Productivity | Raycast, Obsidian, AltTab |
+| Remote access | Tailscale (`tailscale-app` cask) |
 | Voice dictation | Wispr Flow |
 
 An app joins the catalog only if it installs cleanly as a cask with no prompt other than Homebrew's one password step right after "Install?" (see "What the user experiences"), proven in the VM; one that fails the rule is dropped, not worked around. An app the user already installed by hand is detected and offered to Homebrew for adoption, never overwritten or failed on (see "omamac and Homebrew"). The catalog starts small and grows; adding an app should be one small file.
@@ -170,6 +171,8 @@ An app joins the catalog only if it installs cleanly as a cask with no prompt ot
 **Prompts a script can't answer stay with the user.** macOS asks to confirm the first launch of each downloaded app (Gatekeeper), and apps ask for permissions such as Microphone, Screen Recording or Accessibility. omamac never weakens a security setting to skip them. Each app's catalog file lists the permissions it needs, and the end-of-run summary and the "After install" page (`docs/after-install.md`, linked from the README) are built from those lists.
 
 **Cap** is an open-source screen recorder (an alternative to Loom) and installs as the `cap` cask. It needs Screen Recording, and Camera and Microphone if used, granted on first launch; those clicks go in the end-of-run summary and the "After install" page (`docs/after-install.md`, linked from the README). Its account and any paid features stay with the app.
+
+**Remote access with Tailscale** lets the user reach the Mac's terminal from a phone or another computer (for example Termius over Tailscale) and keep working with the agents running in herdr, as if at the desk. Tailscale is the one app in the Remote access group, installed as the `tailscale-app` cask (a password app: it's a pkg). After connecting, `herdr` attaches to the session already running. omamac installs the app and nothing else; the steps only the user can take stay with the user and are listed in the end-of-run summary, the "After install" page and `docs/remote-access.md`: signing in to Tailscale (account and sign-in stay with the app), turning on Remote Login (macOS's built-in SSH server, System Settings → General → Sharing; scripting it needs sudo and Full Disk Access), keeping the Mac awake on the charger, and the phone's Tailscale and SSH client (Termius and Blink Shell are named as examples). omamac doesn't touch `~/.ssh` or `/etc/ssh`.
 
 **macOS desktop, Dock and trackpad settings**
 Seven yes/no questions, each applied with `defaults`:
@@ -341,13 +344,6 @@ Not decided yet. None right now; new ones go here as the work teaches us somethi
 
 Ideas Tuna wants kept in view but not built yet. Nothing here is a commitment; each item gets its own brainstorm before it moves into the roadmap.
 
-**Remote access to your agents with Tailscale.** The Mac keeps running herdr and the coding agents inside it; the user should be able to reach them from wherever they are, for example from a phone with Termius over Tailscale, and keep working with their agents as if at the desk. A likely shape is one optional first-run question ("Reach this Mac's terminal from your other devices?") that installs Tailscale. To work out before it moves up:
-- What the question turns on beyond installing Tailscale (for example macOS Remote Login for SSH), and what stays a manual click in the README.
-- How the user lands back in their running herdr session when they connect remotely.
-- Whether Termius is named in the README as a suggested client, or left to the user.
-- Tailscale sign-in and account stay with the app; omamac never asks for them.
-- What this means for the "Safe with the user's files" and "Files omamac never creates or modifies" rules (`~/.ssh/**` is on that list).
-
 **PHP.** mise builds PHP from source on macOS, which needs about ten Homebrew build libraries that nothing would own, upgrade or remove. PHP comes back when there's a clean way to install it.
 
 **More dictation apps.** Superwhisper, VoiceInk and the like could join Wispr Flow (the question then becomes single choice). No criteria yet; decide when someone actually asks.
@@ -362,7 +358,6 @@ Ideas Tuna wants kept in view but not built yet. Nothing here is a commitment; e
 - Uninstalling Apple's preinstalled apps.
 - A tiling window manager.
 - zellij or any multiplexer other than herdr.
-- Remote access (Tailscale); see "Backlog".
 - Intel Macs.
 - Mac App Store apps.
 - Xcode.
@@ -471,3 +466,4 @@ One line per decision: date, question, answer, who decided. Move the item out of
 - 2026-11-27 — Password prompt — a Homebrew step that may ask keeps a live row (download, then "removing the old version" or "installing the new version"); when sudo waits, the row says "Spotify needs your Mac password" with the reason under it, right above sudo's own prompt; the "Homebrew may ask" lines go. omamac still never feeds or skips the prompt (no `SUDO_ASKPASS`) — Tuna (how: Claude)
 - 2026-11-27 — Window switcher — AltTab joins Productivity; picking it makes Cmd+Tab open AltTab, so two windows of one app (a private and a normal Brave window, two VS Code windows) can be told apart; written once at install and adoption, uninstall gives Cmd+Tab back — Tuna
 - 2026-12-03 — Live progress row — one line at any window width: rows follow a window narrower than 80 columns, line wrap is off while the row draws, and it drops the speed, then the size, then the title's end; the update row names the tools it upgrades ("Upgrading claude-code", not "the CLIs that are casks") — Tuna (how: Claude)
+- 2026-12-12 — Remote access — built: Tailscale joins the catalog as its own group; sign-in, Remote Login and staying awake stay with the user, listed in the docs — Tuna

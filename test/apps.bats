@@ -16,7 +16,7 @@ in_apps() {
 
 all_ids() {
   local k
-  for k in apps_browsers apps_communication apps_media apps_screen_recording apps_storage apps_developer apps_ai apps_productivity; do
+  for k in apps_browsers apps_communication apps_media apps_screen_recording apps_storage apps_developer apps_ai apps_productivity apps_remote_access; do
     "$BASH5" -c "source '$REPO_ROOT/lib/questions.sh'; question_values $k"
   done
   echo wispr-flow
@@ -60,6 +60,7 @@ antigravity|antigravity|Antigravity.app||
 raycast|raycast|Raycast.app||
 obsidian|obsidian|Obsidian.app||
 alt-tab|alt-tab|AltTab.app||AltTab: allow Accessibility and Screen Recording, then Cmd+Tab shows every window.
+tailscale|tailscale-app|Tailscale.app|yes|Tailscale: sign in, allow its VPN configuration, then turn on Remote Login in System Settings → General → Sharing.
 wispr-flow|wispr-flow|Wispr Flow.app||Wispr Flow: allow Microphone and Accessibility." ]
 }
 
