@@ -9,7 +9,7 @@ declare -gA APP_CASK=() APP_BUNDLE=() APP_PASSWORD=() APP_ALLOW=() APP_DEFAULTS=
 # Precomputed O(1) lookup tables: id -> question key, id -> user-facing label.
 declare -gA APP_KEY=() APP_LABEL=()
 
-APPS_KEYS=(apps_browsers apps_communication apps_media apps_screen_recording apps_storage apps_developer apps_ai apps_productivity)
+APPS_KEYS=(apps_browsers apps_communication apps_media apps_screen_recording apps_storage apps_developer apps_ai apps_productivity apps_remote_access)
 
 # _apps_index: populate APP_KEY and APP_LABEL from the question table once.
 _apps_index() {

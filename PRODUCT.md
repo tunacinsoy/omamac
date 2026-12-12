@@ -163,6 +163,7 @@ Because omamac runs natively on the host, it can install real desktop apps as Ho
 | Developer | VS Code |
 | AI apps | Claude, ChatGPT (includes Codex), GitHub Copilot, Antigravity |
 | Productivity | Raycast, Obsidian, AltTab |
+| Remote access | Tailscale (`tailscale-app` cask) |
 | Voice dictation | Wispr Flow |
 
 An app joins the catalog only if it installs cleanly as a cask with no prompt other than Homebrew's one password step right after "Install?" (see "What the user experiences"), proven in the VM; one that fails the rule is dropped, not worked around. An app the user already installed by hand is detected and offered to Homebrew for adoption, never overwritten or failed on (see "omamac and Homebrew"). The catalog starts small and grows; adding an app should be one small file.
@@ -170,6 +171,8 @@ An app joins the catalog only if it installs cleanly as a cask with no prompt ot
 **Prompts a script can't answer stay with the user.** macOS asks to confirm the first launch of each downloaded app (Gatekeeper), and apps ask for permissions such as Microphone, Screen Recording or Accessibility. omamac never weakens a security setting to skip them. Each app's catalog file lists the permissions it needs, and the end-of-run summary and the "After install" page (`docs/after-install.md`, linked from the README) are built from those lists.
 
 **Cap** is an open-source screen recorder (an alternative to Loom) and installs as the `cap` cask. It needs Screen Recording, and Camera and Microphone if used, granted on first launch; those clicks go in the end-of-run summary and the "After install" page (`docs/after-install.md`, linked from the README). Its account and any paid features stay with the app.
+
+**Remote access with Tailscale** lets the user reach the Mac's terminal from a phone or another computer (for example Termius over Tailscale) and keep working with the agents running in herdr, as if at the desk. Tailscale is the one app in the Remote access group, installed as the `tailscale-app` cask (a password app: it's a pkg). After connecting, `herdr` attaches to the session already running. omamac installs the app and nothing else; the steps only the user can take stay with the user and are listed in the end-of-run summary, the "After install" page and `docs/remote-access.md`: signing in to Tailscale (account and sign-in stay with the app), turning on Remote Login (macOS's built-in SSH server, System Settings → General → Sharing; scripting it needs sudo and Full Disk Access), keeping the Mac awake on the charger (the stay-awake setting does this when the user picks it), and the phone's Tailscale and SSH client (Termius and Blink Shell are named as examples). omamac doesn't touch `~/.ssh` or `/etc/ssh`.
 
 **macOS desktop, Dock, trackpad and power settings**
 Eight yes/no questions, each applied with `defaults` (stay awake on charger with `pmset`):
@@ -314,7 +317,6 @@ Decided by Tuna. Don't reopen these without a real contradiction.
 - Uninstalling Apple's preinstalled apps.
 - A tiling window manager.
 - zellij or any multiplexer other than herdr.
-- Remote access (Tailscale); see [#80](https://github.com/tunacinsoy/omamac/issues/80).
 - Intel Macs.
 - Mac App Store apps.
 - Xcode.
@@ -424,4 +426,5 @@ One line per decision: date, question, answer, who decided. A question that's st
 - 2026-11-27 — Window switcher — AltTab joins Productivity; picking it makes Cmd+Tab open AltTab, so two windows of one app (a private and a normal Brave window, two VS Code windows) can be told apart; written once at install and adoption, uninstall gives Cmd+Tab back — Tuna
 - 2026-12-03 — Live progress row — one line at any window width: rows follow a window narrower than 80 columns, line wrap is off while the row draws, and it drops the speed, then the size, then the title's end; the update row names the tools it upgrades ("Upgrading claude-code", not "the CLIs that are casks") — Tuna (how: Claude)
 - 2026-12-12 — Stay awake on charger — eighth macOS setting, `pmset -c sleep 0` (the display still sleeps, the lid still sleeps the Mac, battery unchanged), same wording on every Mac; written first in the install steps so boot's password covers it; off puts back the earlier value — Tuna (how: Claude)
+- 2026-12-12 — Remote access — built: Tailscale joins the catalog as its own group; sign-in, Remote Login and staying awake stay with the user, listed in the docs — Tuna
 - 2026-12-21 — Update picks — `omamac update` upgrades nothing on its own: one list of only the outdated tools, apps and languages, nothing ticked, current ones folded into a count; no terminal means nothing upgraded; languages included; same rules planned for omawsl (tunacinsoy/omawsl#64). Why: a new release can be compromised — Tuna (how: Claude)

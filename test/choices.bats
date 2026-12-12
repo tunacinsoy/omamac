@@ -33,7 +33,7 @@ expect_bad() {
 
 @test "the table has the 22 keys in PRODUCT.md's order" {
   in_lib 'echo "${QUESTION_KEYS[*]}"'
-  [ "$output" = "theme apps_browsers apps_communication apps_media apps_screen_recording apps_storage apps_developer apps_ai apps_productivity wispr_flow desktops window_margins desktop_widgets dock dock_autohide tap_to_click tap_to_drag stay_awake languages cloud_clis coding_agents docker" ]
+  [ "$output" = "theme apps_browsers apps_communication apps_media apps_screen_recording apps_storage apps_developer apps_ai apps_productivity apps_remote_access wispr_flow desktops window_margins desktop_widgets dock dock_autohide tap_to_click tap_to_drag stay_awake languages cloud_clis coding_agents docker" ]
 }
 
 @test "every key has a kind, a text and a title" {
@@ -51,11 +51,11 @@ expect_bad() {
   [ "$output" = "No Docker" ]
 }
 
-@test "13 themes, 22 apps" {
+@test "13 themes, 23 apps" {
   in_lib 'question_values theme | wc -l'
   [ "${output// /}" = 13 ]
   in_lib 'for k in "${QUESTION_KEYS[@]}"; do [[ $k == apps_* ]] && question_values "$k"; done | wc -l'
-  [ "${output// /}" = 22 ]
+  [ "${output// /}" = 23 ]
 }
 
 @test "languages has no php" {
