@@ -314,16 +314,18 @@ _ui_sudo_state() {
 }
 
 # _ui_brew_line_advance: scan only bytes appended to $OMAMAC_LOG since
-# _UI_LOG_POS, updating _UI_LAST_BREW_LINE and _UI_LOG_POS.
+# _UI_LOG_POS, updating _UI_LAST_BREW_LINE and _UI_LOG_POS. The offset moves
+# only past whole lines, so a line still being written is read in full on the
+# next tick. LC_ALL=C makes ${#l} count bytes, which is what the offset is in.
 _ui_brew_line_advance() {
-  local size l
+  local size l LC_ALL=C
   [ "$OMAMAC_LOG" != /dev/null ] && [ -f "$OMAMAC_LOG" ] || return 0
   size=$(stat -f %z "$OMAMAC_LOG" 2>/dev/null) || return 0
   [ "$size" -gt "$_UI_LOG_POS" ] || return 0
   while IFS= read -r l; do
+    _UI_LOG_POS=$((_UI_LOG_POS + ${#l} + 1))
     [[ $l != '==> '* ]] || _UI_LAST_BREW_LINE=${l#==> }
   done < <(tail -c +$((_UI_LOG_POS + 1)) "$OMAMAC_LOG" 2>/dev/null)
-  _UI_LOG_POS=$size
 }
 
 # _ui_brew_line <offset>: REPLY is the last line Homebrew started with ==> in

@@ -416,3 +416,18 @@ to change system files." ]
   [ "$status" -eq 0 ]
   [[ "$output" == *"caller-exit-ran"* ]]
 }
+
+@test "the log reader keeps a half-written ==> line for the next tick" {
+  run kit '_UI_LOG_POS=0 _UI_LAST_BREW_LINE=""
+    printf "==> Downloading x ✔︎\n==> Instal" >> "$OMAMAC_LOG"
+    _ui_brew_line_advance
+    echo "1:$_UI_LAST_BREW_LINE"
+    printf "ling x\nplain\n" >> "$OMAMAC_LOG"
+    _ui_brew_line_advance
+    echo "2:$_UI_LAST_BREW_LINE"
+    [ "$_UI_LOG_POS" -eq "$(stat -f %z "$OMAMAC_LOG")" ] && echo at-end'
+  [ "$status" -eq 0 ]
+  [ "$output" = "1:Downloading x ✔︎
+2:Installing x
+at-end" ]
+}
