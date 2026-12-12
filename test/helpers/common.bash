@@ -29,8 +29,14 @@ setup_sandbox() {
   # Nor macOS's shortcut reload.
   export OMAMAC_TEST_ACTIVATE_SETTINGS="$STUB_DIR/activateSettings"
   stub activateSettings
+  # Nor the real pmset (stay awake on charger).
+  export T_PMSET_DIR="$BATS_TEST_TMPDIR/pmset"
+  mkdir -p "$T_PMSET_DIR"
+  ln -sf "$HELPERS_DIR/fake-pmset" "$STUB_DIR/pmset"
   # No test reaches the real sudo; a test that needs it to fail restubs it.
-  stub sudo
+  # sudo pmset runs the fake above.
+  # shellcheck disable=SC2016 # the stub expands these when it runs
+  stub sudo '[ "${1:-}" != pmset ] || exec "$@"'
   # The terminal prompts read. fake-gum checks for this first line.
   echo fake-tty > "$BATS_TEST_TMPDIR/tty"
   export OMAMAC_TEST_TTY="$BATS_TEST_TMPDIR/tty"

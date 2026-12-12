@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034 # OMAMAC_STEP is read by bin/omamac's ERR trap, CONFIGURE_SAVED by omamac_failed
 # shellcheck disable=SC2004 # CHOICES is associative (lib/choices.sh), so $key is needed
-# omamac configure: turn one of the seven macOS settings on or off. Sourced
+# omamac configure: turn one of the eight macOS settings on or off. Sourced
 # after lib/ask.sh, lib/log.sh, lib/settings.sh, lib/dock.sh and lib/add.sh.
 
 # configure_key <name>: the answer a setting name stands for (its key with
@@ -46,6 +46,7 @@ configure_does() {
     dock_autohide) echo "the Dock hides when you're not using it" ;;
     tap_to_click) echo "a tap on the trackpad clicks" ;;
     tap_to_drag) echo "a double tap on the trackpad, finger kept down, drags; lifting it drops" ;;
+    stay_awake) echo "the Mac doesn't sleep on its own while charging; the screen still turns off and closing the lid still sleeps it" ;;
   esac
 }
 
