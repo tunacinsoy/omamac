@@ -6,6 +6,25 @@
 # Each file is read as data, line by line, never sourced.
 
 declare -gA APP_CASK=() APP_BUNDLE=() APP_PASSWORD=() APP_ALLOW=() APP_DEFAULTS=()
+# Precomputed O(1) lookup tables: id -> question key, id -> user-facing label.
+declare -gA APP_KEY=() APP_LABEL=()
+
+APPS_KEYS=(apps_browsers apps_communication apps_media apps_screen_recording apps_storage apps_developer apps_ai apps_productivity)
+
+# _apps_index: populate APP_KEY and APP_LABEL from the question table once.
+_apps_index() {
+  local key val vals=()
+  for key in "${APPS_KEYS[@]}"; do
+    read -ra vals <<< "${QUESTION_VALUES[$key]:-}"
+    for val in "${vals[@]}"; do
+      APP_KEY[$val]=$key
+      APP_LABEL[$val]=${QUESTION_LABEL[$key:$val]:-}
+    done
+  done
+  APP_KEY[wispr-flow]=wispr_flow
+  APP_LABEL[wispr-flow]=${QUESTION_TITLE[wispr_flow]:-}
+}
+_apps_index
 
 # apps_load: fill the tables from $OMAMAC_CHECKOUT/apps. On a bad file or
 # line, says which and returns 1.
@@ -15,6 +34,8 @@ apps_load() {
     [ -f "$file" ] || continue
     id=${file##*/}
     n=0
+    APP_CASK[$id]=''
+    APP_BUNDLE[$id]=''
     APP_ALLOW[$id]=''
     APP_PASSWORD[$id]=''
     APP_DEFAULTS[$id]=''
@@ -47,8 +68,6 @@ apps_load() {
 }
 apps_load || return 1
 
-APPS_KEYS=(apps_browsers apps_communication apps_media apps_screen_recording apps_storage apps_developer apps_ai apps_productivity)
-
 # apps_ids: every app id, in question order.
 apps_ids() {
   local key
@@ -56,22 +75,16 @@ apps_ids() {
   echo wispr-flow
 }
 
-# apps_key <id>: the question that holds the id.
+# apps_key <id>: the question that holds the id. O(1).
 apps_key() {
-  local key
-  [ "$1" != wispr-flow ] || { echo wispr_flow; return; }
-  for key in "${APPS_KEYS[@]}"; do
-    if question_has "$key" "$1"; then echo "$key"; return; fi
-  done
-  return 1
+  [ -n "${APP_KEY[$1]:-}" ] || return 1
+  printf '%s\n' "${APP_KEY[$1]}"
 }
 
-# apps_label <id>: the name shown to the user.
+# apps_label <id>: the name shown to the user. O(1).
 apps_label() {
-  local key
-  [ "$1" != wispr-flow ] || { echo "${QUESTION_TITLE[wispr_flow]}"; return; }
-  key=$(apps_key "$1") || return
-  question_label "$key" "$1"
+  [ -n "${APP_LABEL[$1]:-}" ] || return 1
+  printf '%s\n' "${APP_LABEL[$1]}"
 }
 
 # apps_chosen: the picked ids, in question order.
@@ -87,7 +100,7 @@ apps_chosen() {
 
 # apps_drop <id>: forget the pick, change nothing else.
 apps_drop() {
-  if [ "$1" = wispr-flow ]; then CHOICES[wispr_flow]=no; else choices_drop "$(apps_key "$1")" "$1"; fi
+  if [ "$1" = wispr-flow ]; then CHOICES[wispr_flow]=no; else choices_drop "${APP_KEY[$1]}" "$1"; fi
 }
 
 # The apps the user let Homebrew take over, for this run only. apps_install adopts them.
@@ -100,9 +113,10 @@ APPS_ADOPT=()
 apps_ask_adopt() {
   local id label state
   for id in "$@"; do
-    state=$(core_cask_state "${APP_CASK[$id]}") || return
+    _core_cask_state "${APP_CASK[$id]}" || return
+    state=$REPLY
     [ "$state" = hand ] || continue
-    label=$(apps_label "$id") || return
+    label=${APP_LABEL[$id]}
     if [ "${APP_PASSWORD[$id]}" = yes ]; then
       ui_info "$label is already installed, not through Homebrew. Homebrew can only take it over by installing it again, so omamac leaves it."
       apps_drop "$id"
@@ -122,6 +136,21 @@ apps_ask_adopt() {
 apps_allow() {
   local id
   for id in "$@"; do [ -z "${APP_ALLOW[$id]}" ] || printf '%s\n' "${APP_ALLOW[$id]}"; done
+}
+
+# apps_allow_rows <out_array> <id>…: append "App<TAB>Permissions" rows for the
+# terminal look's permissions sheet. "Zoom: allow Camera…" -> "Zoom\tCamera…".
+apps_allow_rows() {
+  local -n _rows=$1
+  shift
+  local line v allow=()
+  [ "$#" -gt 0 ] || return 0
+  mapfile -t allow < <(apps_allow "$@")
+  for line in ${allow[@]+"${allow[@]}"}; do
+    v=${line#*: }
+    v=${v#allow }
+    _rows+=("${line%%: *}"$'\t'"${v^}")
+  done
 }
 
 # apps_running <id>: succeeds when the app's program runs. ps, not pgrep: on
@@ -174,7 +203,7 @@ apps_step_labels() {
 # chosen, each only when its app is missing. With ids, only those.
 # Returns non-zero if Homebrew can't list.
 apps_password_pending() {
-  local ids=("$@") id state
+  local ids=("$@") id cask
   if [ "$#" -eq 0 ]; then
     while IFS= read -r id; do
       [ "${APP_PASSWORD[$id]}" != yes ] || ids+=("$id")
@@ -182,8 +211,9 @@ apps_password_pending() {
     [ "${CHOICES[docker]:-none}" != docker-desktop ] || ids+=(docker-desktop)
   fi
   for id in "${ids[@]}"; do
-    state=$(core_cask_state "$(apps_step_cask "$id")") || return
-    [ "$state" != missing ] || echo "$id"
+    if [ "$id" = docker-desktop ]; then cask=docker-desktop; else cask=${APP_CASK[$id]}; fi
+    _core_cask_state "$cask" || return
+    [ "$REPLY" != missing ] || echo "$id"
   done
 }
 
@@ -191,6 +221,7 @@ apps_password_pending() {
 # The line never holds the text "Install?": test/vm.exp answers its first sighting.
 apps_password_ahead() {
   local list ids=()
+  core_casks_load || return
   list=$(apps_password_pending) || return
   [ -n "$list" ] || return 0
   mapfile -t ids <<< "$list"
@@ -204,6 +235,7 @@ apps_password_ahead() {
 # Reinstall runs this with errexit off.
 apps_install_password() {
   local list ids=() id install=() reinstall=() icasks=() rcasks=() cask brew="$OMAMAC_BREW_PREFIX/bin/brew"
+  core_casks_load || return
   list=$(apps_password_pending "$@") || return
   [ -n "$list" ] || return 0
   mapfile -t ids <<< "$list"
@@ -219,10 +251,12 @@ apps_install_password() {
   if [ "${#install[@]}" -gt 0 ]; then
     ui_run_open "Installing $(apps_step_labels "${install[@]}")" \
       "$brew" install --cask "${icasks[@]}" || return
+    core_cask_cache_clear
   fi
   if [ "${#reinstall[@]}" -gt 0 ]; then
     ui_run_open "Reinstalling $(apps_step_labels "${reinstall[@]}")" \
       "$brew" reinstall --cask "${rcasks[@]}" || return
+    core_cask_cache_clear
   fi
   if [[ " ${ids[*]} " == *" docker-desktop "* ]]; then
     DOCKER_NOTES+=("Open Docker Desktop once to finish its setup.")
@@ -237,10 +271,11 @@ apps_install() {
   [ "$#" -gt 0 ] || mapfile -t ids < <(apps_chosen)
   [ "${#ids[@]}" -gt 0 ] || return 0
   for id in "${ids[@]}"; do
-    label=$(apps_label "$id") || return
+    label=${APP_LABEL[$id]}
     cask=${APP_CASK[$id]}
     OMAMAC_STEP="installing $label"
-    state=$(core_cask_state "$cask") || return
+    _core_cask_state "$cask" || return
+    state=$REPLY
     case $state in
       missing)
         # The password step installs these in the open; never under a spinner.
@@ -253,6 +288,7 @@ apps_install() {
           apps_defaults "$id" || return
           ui_run "Installing $label" "$brew" install --cask "$cask" || return
         fi
+        core_cask_cache_clear
         ;;
       hand)
         # Only an app the user said yes to at the questions; one that turned up later gets the line.
@@ -260,6 +296,7 @@ apps_install() {
           apps_defaults "$id" || return
           OMAMAC_STEP="handing $label to Homebrew"
           ui_run "Handing $label to Homebrew" "$brew" install --cask --adopt "$cask" || return
+          core_cask_cache_clear
         else
           # A password app can't be adopted (Homebrew would install it again), so no command for it.
           if [ "${APP_PASSWORD[$id]}" = yes ]; then

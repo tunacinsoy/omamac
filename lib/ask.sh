@@ -48,7 +48,7 @@ ask_choose_stopped() {
 # ask_one <key> [<value>…]: ask one question and set CHOICES[key]. With values,
 # only those options are offered (in table order), and CHOICES[key] is the picks.
 ask_one() {
-  local key=$1 status=0 out normal option options=() kept=() limit=()
+  local key=$1 status=0 out option options=() kept=() limit=()
   local -A only=()
   shift
   [ -z "${QUESTION_HELP[$key]:-}" ] || ui_info "${QUESTION_HELP[$key]}"
@@ -74,8 +74,8 @@ ask_one() {
   ask_choose_stopped "$status"
   [ "$status" -eq 0 ] || ask_broken "${QUESTION_TITLE[$key]}"
   # gum prints one value per line; the file holds them space-separated.
-  normal=$(choices_normalise "$key" "$(paste -sd' ' - <<< "$out")") || ask_broken "${QUESTION_TITLE[$key]}"
-  CHOICES[$key]=$normal
+  _choices_normalise "$key" "${out//$'\n'/ }" || ask_broken "${QUESTION_TITLE[$key]}"
+  CHOICES[$key]=$REPLY
 }
 
 # ask_missing: ask every question that has no saved answer, in table order.

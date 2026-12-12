@@ -18,10 +18,10 @@ font_size_save() {
     return 0
   fi
   local tmp
-  mkdir -p "$(dirname "$OMAMAC_FONT_SIZE_FILE")"
+  mkdir -p "${OMAMAC_FONT_SIZE_FILE%/*}"
   tmp=$(mktemp "$OMAMAC_FONT_SIZE_FILE.XXXXXX")
   printf '%s\n' "$1" > "$tmp"
-  mv "$tmp" "$OMAMAC_FONT_SIZE_FILE"
+  util_put "$tmp" "$OMAMAC_FONT_SIZE_FILE"
 }
 
 # font_size_run [<size>]: CHOICES is loaded (ghostty_render needs the theme).

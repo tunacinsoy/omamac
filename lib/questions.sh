@@ -6,16 +6,43 @@
 
 QUESTION_KEYS=()
 declare -gA QUESTION_KIND=() QUESTION_TITLE=() QUESTION_TEXT=() QUESTION_OPTIONS=() QUESTION_HELP=()
+# Precomputed O(1) lookup tables populated by question():
+#   QUESTION_HAS["$key:$value"]=1
+#   QUESTION_LABEL["$key:$value"]=$label
+#   QUESTION_VALUES[$key]="v1 v2 ..." (space-separated allowed values in table order)
+declare -gA QUESTION_HAS=() QUESTION_LABEL=() QUESTION_VALUES=()
 
 # question <key> <single|multi|yesno> <title for the summary> <text> [<Label:value>…]
 question() {
-  local key=$1
+  local key=$1 kind=$2 opt val
+  local vals=()
   QUESTION_KEYS+=("$key")
-  QUESTION_KIND[$key]=$2
+  QUESTION_KIND[$key]=$kind
   QUESTION_TITLE[$key]=$3
   QUESTION_TEXT[$key]=$4
   shift 4
-  QUESTION_OPTIONS[$key]=$(printf '%s\n' "$@")
+  if [ "$kind" = yesno ]; then
+    QUESTION_OPTIONS[$key]=''
+    QUESTION_HAS["$key:yes"]=1
+    QUESTION_HAS["$key:no"]=1
+    QUESTION_LABEL["$key:yes"]=yes
+    QUESTION_LABEL["$key:no"]=no
+    QUESTION_VALUES[$key]='yes no'
+    return 0
+  fi
+  if [ "$#" -gt 0 ]; then
+    printf -v "QUESTION_OPTIONS[$key]" '%s\n' "$@"
+    QUESTION_OPTIONS[$key]=${QUESTION_OPTIONS[$key]%$'\n'}
+  else
+    QUESTION_OPTIONS[$key]=''
+  fi
+  for opt in "$@"; do
+    val=${opt##*:}
+    vals+=("$val")
+    QUESTION_HAS["$key:$val"]=1
+    QUESTION_LABEL["$key:$val"]=${opt%:*}
+  done
+  QUESTION_VALUES[$key]=${vals[*]}
 }
 
 # question_help <key> <text>: a line printed before the question. gum cuts a prompt off
@@ -70,32 +97,27 @@ question_help docker "colima runs Docker in the background from the command line
 
 # question_values <key>: the allowed answers, one per line.
 question_values() {
-  local option
-  if [ "${QUESTION_KIND[$1]}" = yesno ]; then
-    printf '%s\n' yes no
-    return
-  fi
-  while IFS= read -r option; do echo "${option##*:}"; done <<< "${QUESTION_OPTIONS[$1]}"
+  local vals=()
+  read -ra vals <<< "${QUESTION_VALUES[$1]:-}"
+  [ "${#vals[@]}" -eq 0 ] || printf '%s\n' "${vals[@]}"
 }
 
-# question_has <key> <value>: 0 if value is an allowed answer.
+# question_has <key> <value>: 0 if value is an allowed answer. O(1), no subshell.
 question_has() {
-  local value values
-  # Read every value first: returning mid-read would leave question_values
-  # writing into a closed pipe, which prints an error where SIGPIPE is ignored (CI).
-  mapfile -t values < <(question_values "$1")
-  for value in "${values[@]}"; do [ "$value" != "$2" ] || return 0; done
-  return 1
+  [ -n "${QUESTION_HAS[$1:$2]:-}" ]
+}
+
+# _question_label <key> <value>: sets REPLY to the label shown for a value.
+_question_label() {
+  if [ "${QUESTION_KIND[$1]:-}" = yesno ]; then
+    REPLY=$2
+  else
+    REPLY=${QUESTION_LABEL[$1:$2]:-}
+  fi
 }
 
 # question_label <key> <value>: the label shown for a value.
 question_label() {
-  local option
-  if [ "${QUESTION_KIND[$1]}" = yesno ]; then
-    echo "$2"
-    return
-  fi
-  while IFS= read -r option; do
-    [ "${option##*:}" != "$2" ] || { echo "${option%:*}"; return; }
-  done <<< "${QUESTION_OPTIONS[$1]}"
+  _question_label "$1" "$2"
+  printf '%s\n' "$REPLY"
 }

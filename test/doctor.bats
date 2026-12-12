@@ -1699,3 +1699,30 @@ everything() {
 │ VLC  │ 3.0.21 │
 ╰──────┴────────╯" ]
 }
+
+@test "doctor snapshots Homebrew and mise once per run instead of per pick" {
+  healthy_mac
+  "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install gh awscli colima docker docker-compose docker-buildx lazydocker
+  "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install --cask vlc spotify obsidian
+  mkdir -p "$OMAMAC_TEST_BREW_PREFIX/services" "$HOME/.docker/cli-plugins"
+  : > "$OMAMAC_TEST_BREW_PREFIX/services/colima"
+  ln -sf "$OMAMAC_TEST_BREW_PREFIX/opt/docker-compose/bin/docker-compose" "$HOME/.docker/cli-plugins/docker-compose"
+  ln -sf "$OMAMAC_TEST_BREW_PREFIX/opt/docker-buildx/bin/docker-buildx" "$HOME/.docker/cli-plugins/docker-buildx"
+  choose languages 'go python'
+  choose cloud_clis 'gh aws'
+  choose docker colima
+  choose apps_media 'spotify vlc'
+  choose apps_productivity obsidian
+  mise_has go; mise_has python
+  : > "$STUB_LOG"
+  run doctor
+  [ "$status" -eq 0 ]
+  # One --full-name -1 snapshot + one --versions for tool rows.
+  [ "$(grep -c '^brew list --formula' "$STUB_LOG")" -le 2 ]
+  # One --cask --versions snapshot covers Ghostty, all apps and versions.
+  [ "$(grep -c '^brew list --cask' "$STUB_LOG")" -eq 1 ]
+  # One brew services info covers both registered and status.
+  [ "$(grep -c '^brew services info' "$STUB_LOG")" -eq 1 ]
+  # One mise ls per chosen language tool (version reused in Your tools).
+  [ "$(grep -c '^mise ls ' "$STUB_LOG")" -eq 2 ]
+}

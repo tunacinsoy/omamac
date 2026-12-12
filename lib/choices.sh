@@ -10,33 +10,44 @@ CHOICES_HEADER="# omamac's saved answers. omamac reads this file as data; it is 
 # the file has none.
 CHOICES_RETIRED_DRAG=''
 
-# choices_normalise <key> <value>: prints the value as saved (multi in table
-# order); returns 1 if it isn't a valid answer.
-choices_normalise() {
-  local key=$1 value=$2 word v out=() words=()
+# _choices_normalise <key> <value>: sets REPLY to the value as saved (multi in
+# table order); returns 1 if it isn't a valid answer. No subshells.
+_choices_normalise() {
+  local key=$1 value=$2 word v out=() words=() allowed=()
   local -A picked=()
-  case ${QUESTION_KIND[$key]} in
+  REPLY=''
+  case ${QUESTION_KIND[$key]:-} in
     single | yesno)
-      [ -n "$value" ] && question_has "$key" "$value" && echo "$value"
+      [ -n "$value" ] && [ -n "${QUESTION_HAS[$key:$value]:-}" ] || return 1
+      REPLY=$value
       ;;
     multi)
       # One space between ids, none at the ends, so no empty id can slip in.
       [[ $value =~ ^([a-z0-9-]+( [a-z0-9-]+)*)?$ ]] || return 1
       read -ra words <<< "$value"
       for word in "${words[@]}"; do
-        question_has "$key" "$word" && [ -z "${picked[$word]:-}" ] || return 1
+        [ -n "${QUESTION_HAS[$key:$word]:-}" ] && [ -z "${picked[$word]:-}" ] || return 1
         picked[$word]=1
       done
-      while IFS= read -r v; do [ -z "${picked[$v]:-}" ] || out+=("$v"); done < <(question_values "$key")
-      echo "${out[*]}"
+      read -ra allowed <<< "${QUESTION_VALUES[$key]:-}"
+      for v in "${allowed[@]}"; do [ -z "${picked[$v]:-}" ] || out+=("$v"); done
+      REPLY=${out[*]}
       ;;
+    *) return 1 ;;
   esac
+}
+
+# choices_normalise <key> <value>: prints the value as saved (multi in table
+# order); returns 1 if it isn't a valid answer.
+choices_normalise() {
+  _choices_normalise "$@" || return 1
+  printf '%s\n' "$REPLY"
 }
 
 # choices_load <file>: fill CHOICES from the file. A missing file means no
 # answers. On a bad line, says which and how to fix it, and returns 1.
 choices_load() {
-  local file=$1 line key value normal problem n=0
+  local file=$1 line key value problem n=0
   local shown=${file/#"$HOME"/\~}
   CHOICES=()
   CHOICES_RETIRED_DRAG=''
@@ -62,10 +73,10 @@ choices_load() {
         problem="omamac has no question '$key'"
       elif [ -n "${CHOICES[$key]+set}" ]; then
         problem="'$key' is there twice"
-      elif ! normal=$(choices_normalise "$key" "$value"); then
+      elif ! _choices_normalise "$key" "$value"; then
         problem="'$value' isn't an answer to '$key'"
       else
-        CHOICES[$key]=$normal
+        CHOICES[$key]=$REPLY
       fi
     fi
     if [ -n "$problem" ]; then
@@ -86,7 +97,7 @@ choices_missing() {
 # choices_add <key> <id>…: add the ids to a multi answer, in table order;
 # repeats are skipped. Returns 1 if an id isn't an answer to key.
 choices_add() {
-  local key=$1 v normal words=() all=()
+  local key=$1 v words=() all=()
   local -A seen=()
   shift
   read -ra words <<< "${CHOICES[$key]:-}"
@@ -94,8 +105,8 @@ choices_add() {
     [ -n "${seen[$v]:-}" ] || all+=("$v")
     seen[$v]=1
   done
-  normal=$(choices_normalise "$key" "${all[*]}") || return 1
-  CHOICES[$key]=$normal
+  _choices_normalise "$key" "${all[*]}" || return 1
+  CHOICES[$key]=$REPLY
 }
 
 # choices_drop <key> <id>: take the id out of a multi answer. Dropping the
@@ -120,13 +131,10 @@ choices_render() {
 # when nothing changed, so a re-run changes nothing.
 choices_save() {
   local file=$1 dir tmp
-  dir=$(dirname -- "$file")
+  dir=${file%/*}
+  [ "$dir" != "$file" ] || dir=.
   mkdir -p -- "$dir"
   tmp=$(mktemp "$dir/choices.XXXXXX")
   choices_render > "$tmp" || { rm -f -- "$tmp"; return 1; }
-  if cmp -s "$tmp" "$file"; then
-    rm -f -- "$tmp"
-  else
-    mv -- "$tmp" "$file"
-  fi
+  util_put "$tmp" "$file"
 }

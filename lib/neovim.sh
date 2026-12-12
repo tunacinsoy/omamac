@@ -7,7 +7,7 @@
 neovim_marker_write() {
   local dest=${1:-$OMAMAC_NVIM_MARKER} tmp
   # Each step returns on failure itself: inside neovim_setup's && list errexit is off.
-  mkdir -p "$(dirname "$dest")" || return 1
+  mkdir -p "${dest%/*}" || return 1
   tmp=$(mktemp "$dest.XXXXXX") || return 1
   cat > "$tmp" <<'LUA' || { rm -f "$tmp"; return 1; }
 -- Set up by omamac. The theme comes from omamac's own file, which omamac theme rewrites.
@@ -15,7 +15,7 @@ local theme = vim.fn.expand("~/.config/omamac/neovim.lua")
 if vim.uv.fs_stat(theme) then return dofile(theme) end
 return {}
 LUA
-  if cmp -s "$tmp" "$dest"; then rm -f "$tmp"; else mv "$tmp" "$dest" || { rm -f "$tmp"; return 1; }; fi
+  util_put "$tmp" "$dest"
 }
 
 # neovim_setup: install LazyVim when ~/.config/nvim is absent. Anything already

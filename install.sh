@@ -106,8 +106,8 @@ install_answers() {
   for key in "${QUESTION_KEYS[@]}"; do
     labels=()
     read -ra words <<< "${CHOICES[$key]:-}"
-    for v in "${words[@]}"; do labels+=("$(question_label "$key" "$v")"); done
-    rows+=("${QUESTION_TITLE[$key]}"$'\t'"$(clis_join "${labels[@]}")")
+    for v in "${words[@]}"; do _question_label "$key" "$v"; labels+=("$REPLY"); done
+    rows+=("${QUESTION_TITLE[$key]}"$'\t'"$(util_join "${labels[@]}")")
   done
   ui_heading "Your answers"
   ui_sheet_labels "${rows[@]}"
@@ -131,13 +131,12 @@ install_lines() {
 # install_done: the terminal look's summary. A green Done box (Installed,
 # Ghostty, Next, Log), then a sheet of the permissions to allow, Ghostty first.
 install_done() {
-  local apps=() allow=() chosen=("the languages" "cloud CLIs" "coding agents") list line v rows=() perms=()
+  local apps=() chosen=("the languages" "cloud CLIs" "coding agents") rows=() perms=()
   mapfile -t apps < <(apps_chosen)
   [ "${#apps[@]}" -eq 0 ] || chosen+=(apps)
   [ "${CHOICES[docker]:-none}" = none ] || chosen+=(Docker)
-  list=$(clis_join "${chosen[@]:0:${#chosen[@]}-1}")
   rows=(
-    "Installed"$'\t'"Homebrew, bash, gum, omamac, Ghostty and the core tools, and $list and ${chosen[-1]} you chose."
+    "Installed"$'\t'"Homebrew, bash, gum, omamac, Ghostty and the core tools, and $(util_join_and "${chosen[@]}") you chose."
     "Ghostty"$'\t'"omamac sets five Ghostty settings: its colours, command (starts herdr), macos-option-as-alt, Option ←/→, which go to herdr, and Cmd D, which does nothing: herdr splits with Alt n."
   )
   if [ "${#apps[@]}" -eq 0 ]; then
@@ -150,15 +149,7 @@ install_done() {
   rows+=("Next"$'\t'"Open Ghostty (it starts herdr), then run omamac." "Log"$'\t'"${OMAMAC_LOG/#"$HOME"/\~}")
   ui_titled ok Done "${rows[@]}"
   perms=("Ghostty"$'\t'"App Management, to let omamac update Ghostty: System Settings → Privacy & Security → App Management → Ghostty")
-  if [ "${#apps[@]}" -gt 0 ]; then
-    mapfile -t allow < <(apps_allow "${apps[@]}")
-    # "Zoom: allow Camera and Microphone, …" becomes Zoom and "Camera and Microphone, …".
-    for line in ${allow[@]+"${allow[@]}"}; do
-      v=${line#*: }
-      v=${v#allow }
-      perms+=("${line%%: *}"$'\t'"${v^}")
-    done
-  fi
+  apps_allow_rows perms ${apps[@]+"${apps[@]}"}
   ui_sheet $'App\tAllow, the first time it asks' "${perms[@]}"
 }
 
@@ -166,15 +157,13 @@ install_summary() {
   if ui_term; then install_done; return; fi
   OMAMAC_STEP='printing the summary'
   # Short lines, so the box fits an 80-column terminal.
-  local apps=() allow=() chosen=("the languages" "cloud CLIs" "coding agents") list
+  local apps=() allow=() chosen=("the languages" "cloud CLIs" "coding agents")
   mapfile -t apps < <(apps_chosen)
   [ "${#apps[@]}" -eq 0 ] || chosen+=(apps)
   [ "${CHOICES[docker]:-none}" = none ] || chosen+=(Docker)
-  # "a, b and c": all but the last joined, then the last.
-  list=$(clis_join "${chosen[@]:0:${#chosen[@]}-1}")
   local lines=(
     "Installed: Homebrew, bash, gum, omamac, Ghostty and the core tools,"
-    "and $list and ${chosen[-1]} you chose."
+    "and $(util_join_and "${chosen[@]}") you chose."
     ""
     "omamac sets five Ghostty settings: its colours, command (starts"
     "herdr), macos-option-as-alt, Option ←/→, which go to herdr, and"

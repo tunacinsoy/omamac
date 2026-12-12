@@ -34,11 +34,16 @@ vscode_has_theme() {
 
 # vscode_user_theme: the user set a theme of their own in VS Code's settings. A
 # line that starts with // is a comment. Picking "omamac" in VS Code writes it
-# there too, and that isn't their own.
+# there too, and that isn't their own. Pure bash: zero subprocess forks.
 vscode_user_theme() {
-  local lines
-  lines=$(grep -s '"workbench.colorTheme"' "$OMAMAC_VSCODE_SETTINGS" | grep -v '^[[:space:]]*//') || return 1
-  grep -qv '"workbench.colorTheme"[[:space:]]*:[[:space:]]*"omamac"' <<< "$lines"
+  local line
+  [ -f "$OMAMAC_VSCODE_SETTINGS" ] || return 1
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ $line == *'"workbench.colorTheme"'* ]] || continue
+    [[ $line =~ ^[[:space:]]*// ]] && continue
+    [[ $line =~ \"workbench\.colorTheme\"[[:space:]]*:[[:space:]]*\"omamac\" ]] || return 0
+  done < "$OMAMAC_VSCODE_SETTINGS"
+  return 1
 }
 
 # vscode_package <theme file> <out>: the extension's package.json. VS Code bases

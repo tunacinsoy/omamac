@@ -63,21 +63,30 @@ ui_step() {
     # In a stage its row says it; elsewhere a blue › says what runs, so a
     # password prompt that follows has a name.
     [ -n "$UI_STAGE_NAME" ] || [ "$UI_QUIET" -eq 1 ] || ui_row step "$*"
-  elif ui_has_gum; then "$UI_GUM" style --bold "$*"; else printf '%s\n' "$*"; fi
+  else
+    printf '%s\n' "$*"
+  fi
 }
 ui_ok() {
   if ui_term; then
     [ -n "$UI_STAGE_NAME" ] || [ "$UI_QUIET" -eq 1 ] || ui_row ok "$*"
-  elif ui_has_gum; then "$UI_GUM" style "✓ $*"; else printf '✓ %s\n' "$*"; fi
+  else
+    printf '✓ %s\n' "$*"
+  fi
 }
 ui_fail() {
-  if ui_term; then ui_row fail "$*" >&2
-  elif ui_has_gum; then "$UI_GUM" style "✗ $*" >&2; else printf '✗ %s\n' "$*" >&2; fi
+  if ui_term; then
+    ui_row fail "$*" >&2
+  else
+    printf '✗ %s\n' "$*" >&2
+  fi
 }
 ui_info() {
   if ui_term; then
     [ "$UI_QUIET" -eq 1 ] || ui_row info "$*"
-  elif ui_has_gum; then "$UI_GUM" style "ℹ $*"; else printf 'ℹ %s\n' "$*"; fi
+  else
+    printf 'ℹ %s\n' "$*"
+  fi
 }
 # ui_box <line>…: today's plain box. The terminal look uses ui_titled instead;
 # a box no command has moved to the kit yet keeps the same rounded border.
@@ -127,6 +136,54 @@ ui_run() {
 # Homebrew downloads into this folder, to <hash>--<file>.incomplete until done.
 UI_BREW_DOWNLOADS=${HOMEBREW_CACHE:-$HOME/Library/Caches/Homebrew}/downloads
 
+# _ui_wrap_off / _ui_wrap_on: disable terminal line-wrap while a live row is
+# drawn and restore both wrap and any pre-existing EXIT trap afterwards.
+_UI_PREV_EXIT_TRAP=''
+_ui_wrap_off() {
+  _UI_PREV_EXIT_TRAP=$(trap -p EXIT)
+  trap 'printf "\e[?7h"' EXIT
+  printf '\e[?7l'
+}
+_ui_wrap_on() {
+  printf '\e[?7h'
+  if [ -n "$_UI_PREV_EXIT_TRAP" ]; then
+    eval "$_UI_PREV_EXIT_TRAP"
+  else
+    trap - EXIT
+  fi
+  _UI_PREV_EXIT_TRAP=''
+}
+
+# _ui_fit_live_row <room> <title> <detail>: trim detail (speed, then size) and
+# finally title (ending in …) so the live row never exceeds <room> columns.
+# Sets _UI_FIT_TITLE and _UI_FIT_DETAIL.
+_ui_fit_live_row() {
+  local room=$1 fit=$2 detail=$3 LC_ALL=en_US.UTF-8
+  while [ -n "$detail" ] && [ $((room - ${#fit} - ${#detail})) -lt 0 ]; do
+    detail=${detail% · *}
+  done
+  if [ "${#fit}" -gt "$room" ]; then
+    if [ "$room" -ge 2 ]; then fit="${fit:0:room-1}…"; else fit=''; fi
+  fi
+  _UI_FIT_TITLE=$fit
+  _UI_FIT_DETAIL=$detail
+}
+
+# _ui_draw_live_row <mode> <drawn> <line> <detail>: emit one frame of the live row.
+_ui_draw_live_row() {
+  local mode=$1 drawn=$2 line=$3 detail=$4
+  if [ "$mode" = closed ]; then
+    printf '\r\e[K%s%s%s%s' "$line" "$UI_DIM" "$detail" "$UI_OFF"
+  elif [ "$drawn" -eq 0 ]; then
+    # The row, then two empty lines; the cursor waits on the lower one.
+    printf '\r\e[K%s%s%s%s\n\n' "$line" "$UI_DIM" "$detail" "$UI_OFF"
+  else
+    # The cursor stays where it is: a sudo that started since the last look
+    # may have put its Password: there.
+    printf '\e7\e[2A\r\e[K%s%s%s%s\e8' "$line" "$UI_DIM" "$detail" "$UI_OFF"
+  fi
+}
+
 # ui_run_download <closed|open> <title> <cmd…>: a Homebrew command that may
 # download, its output in the log. In the terminal look its row says how much
 # has come and how fast ("Upgrading Zoom · 142 MB · 3.1 MB/s"): a big app from
@@ -143,7 +200,7 @@ UI_BREW_DOWNLOADS=${HOMEBREW_CACHE:-$HOME/Library/Caches/Homebrew}/downloads
 # the line under it why. Plain text: ui_run or ui_run_open.
 ui_run_download() {
   local mode=$1 title=$2 name=$2 pid status=0 tick=0 drawn=0 asked=0 waiting=0
-  local start now bytes old_t old_b detail line offset=0 state fit room nowrap=0 LC_ALL=en_US.UTF-8
+  local start now bytes old_t old_b detail line room nowrap=0 s_head=0 s_tail=0
   local frames=(⣾ ⣽ ⣻ ⢿ ⡿ ⣟ ⣯ ⣷) samples=()
   shift 2
   if ! ui_term; then
@@ -157,26 +214,27 @@ ui_run_download() {
   _ui_width
   room=$((UI_WIDTH - ${#lead} - 2))
   start=$EPOCHSECONDS
-  # Homebrew's ==> lines from this command only: the log before it is older steps'.
-  [ "$OMAMAC_LOG" = /dev/null ] || offset=$(stat -f %z "$OMAMAC_LOG" 2>/dev/null) || offset=0
+  # Homebrew's ==> lines from this command only: track a rolling byte offset so
+  # each tick reads only newly appended bytes (O(L) total instead of O(L * T)).
+  _UI_LOG_POS=0
+  _UI_LAST_BREW_LINE=''
+  [ "$OMAMAC_LOG" = /dev/null ] || _UI_LOG_POS=$(stat -f %z "$OMAMAC_LOG" 2>/dev/null) || _UI_LOG_POS=0
   # A background command's input would be /dev/null; <&0 keeps the terminal's.
   "$@" <&0 >>"$OMAMAC_LOG" 2>&1 &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     if [ "$mode" = open ]; then
       _ui_sudo_state "$pid"
-      state=$REPLY
-      case $state in
-        waiting)
-          # Two frames with no command under it: sudo is asking. Say so once,
-          # on the row above its prompt (none before the row is drawn).
-          waiting=$((waiting + 1))
-          if [ "$waiting" -ge 2 ] && [ "$asked" -eq 0 ] && [ "$drawn" -eq 1 ]; then
-            asked=1
-            _ui_password_label "$name" "$offset" "$lead"
-          fi
-          sleep 0.2; continue ;;
-      esac
+      if [ "$REPLY" = waiting ]; then
+        # Two frames with no command under it: sudo is asking. Say so once,
+        # on the row above its prompt (none before the row is drawn).
+        waiting=$((waiting + 1))
+        if [ "$waiting" -ge 2 ] && [ "$asked" -eq 0 ] && [ "$drawn" -eq 1 ]; then
+          asked=1
+          _ui_password_label "$name" "$lead"
+        fi
+        sleep 0.2; continue
+      fi
       # sudo has its password (or never needed one): the spinner goes on
       # below whatever sudo printed.
       [ "$asked" -eq 0 ] || { drawn=0 asked=0; }
@@ -187,59 +245,41 @@ ui_run_download() {
     now=${EPOCHREALTIME/[.,]/}
     detail=''
     if [ -n "$bytes" ]; then
-      samples+=("$now $bytes")
-      # The speed over the last two seconds.
-      while [ "${#samples[@]}" -gt 1 ] && [ $((now - ${samples[1]%% *})) -ge 2000000 ]; do
-        samples=("${samples[@]:1}")
+      samples[s_tail]="$now $bytes"
+      s_tail=$((s_tail + 1))
+      # The speed over the last two seconds, advancing s_head without shifting the array.
+      while [ $((s_tail - s_head)) -gt 1 ] && [ $((now - ${samples[s_head + 1]%% *})) -ge 2000000 ]; do
+        unset 'samples[s_head]'
+        s_head=$((s_head + 1))
       done
       _ui_size "$bytes"
       detail=" · $REPLY"
-      read -r old_t old_b <<< "${samples[0]}"
+      read -r old_t old_b <<< "${samples[s_head]}"
       if [ $((now - old_t)) -ge 500000 ] && [ "$bytes" -ge "$old_b" ]; then
         # Tenths of a MB/s: bytes per µs × 10⁶, in units of 2²⁰ bytes, × 10.
         REPLY=$(((bytes - old_b) * 10000000 / ((now - old_t) * 1048576)))
         detail+=" · $((REPLY / 10)).$((REPLY % 10)) MB/s"
       fi
     else
-      samples=()
+      samples=() s_head=0 s_tail=0
       if [ "$mode" = open ]; then
-        _ui_brew_line "$offset"
-        _ui_phase "$REPLY"
+        _ui_brew_line_advance
+        _ui_phase "$_UI_LAST_BREW_LINE"
         [ -z "$REPLY" ] || detail=" · $REPLY"
       fi
     fi
-    # The window's width: the speed goes first, then the size, then the
-    # title's end. Line wrap is off besides, so a row never takes two lines.
-    fit=$title
-    while [ -n "$detail" ] && [ $((room - ${#fit} - ${#detail})) -lt 0 ]; do detail=${detail% · *}; done
-    if [ "${#fit}" -gt "$room" ]; then
-      if [ "$room" -ge 2 ]; then fit="${fit:0:room-1}…"; else fit=''; fi
-    fi
-    line="$lead$UI_BLUE${frames[tick % ${#frames[@]}]}$UI_OFF $fit"
+    _ui_fit_live_row "$room" "$title" "$detail"
+    line="$lead$UI_BLUE${frames[tick % ${#frames[@]}]}$UI_OFF $_UI_FIT_TITLE"
     if [ "$drawn" -eq 0 ] && [ "$nowrap" -eq 0 ]; then
-      # Wrap comes back on when the row ends, or when omamac does (Ctrl-C too).
       nowrap=1
-      trap 'printf "\e[?7h"' EXIT
-      printf '\e[?7l'
+      _ui_wrap_off
     fi
-    if [ "$mode" = closed ]; then
-      printf '\r\e[K%s%s%s%s' "$line" "$UI_DIM" "$detail" "$UI_OFF"
-    elif [ "$drawn" -eq 0 ]; then
-      # The row, then two empty lines; the cursor waits on the lower one.
-      printf '\r\e[K%s%s%s%s\n\n' "$line" "$UI_DIM" "$detail" "$UI_OFF"
-    else
-      # The cursor stays where it is: a sudo that started since the last look
-      # may have put its Password: there.
-      printf '\e7\e[2A\r\e[K%s%s%s%s\e8' "$line" "$UI_DIM" "$detail" "$UI_OFF"
-    fi
+    _ui_draw_live_row "$mode" "$drawn" "$line" "$_UI_FIT_DETAIL"
     drawn=1 tick=$((tick + 1))
     sleep 0.2
   done
   wait "$pid" || status=$?
-  if [ "$nowrap" -eq 1 ]; then
-    printf '\e[?7h'
-    trap - EXIT
-  fi
+  if [ "$nowrap" -eq 1 ]; then _ui_wrap_on; fi
   if [ "$drawn" -eq 1 ]; then
     if [ "$mode" = closed ]; then printf '\r\e[K'; else printf '\e[2A\r\e[K'; fi
   fi
@@ -250,23 +290,42 @@ ui_run_download() {
 # _ui_sudo_state <pid>: REPLY is "none" when no sudo runs under <pid>,
 # "running" when every one has started its command (a sudo's child), "waiting"
 # when one has none yet: it is asking for the password, or just about to run.
+# Done in one awk pass over ps instead of a bash loop over every macOS process.
 _ui_sudo_state() {
-  local p pp args a0 kids=" " sudos=() s
-  local -A parent=()
-  REPLY=none
-  while read -r p pp args; do
-    parent[$p]=$pp
-    kids+="$pp "
-    a0=${args%% *}
-    [ "${a0##*/}" != sudo ] || sudos+=("$p")
-  done < <(ps -A -o pid= -o ppid= -o args= 2>/dev/null)
-  for s in "${sudos[@]}"; do
-    # Only a sudo under this command.
-    p=$s
-    while [ -n "${parent[$p]:-}" ] && [ "$p" != "$1" ] && [ "$p" -gt 1 ]; do p=${parent[$p]}; done
-    [ "$p" = "$1" ] || continue
-    if [[ $kids == *" $s "* ]]; then REPLY=running; else REPLY=waiting; return 0; fi
-  done
+  REPLY=$( { ps -A -o pid= -o ppid= -o args= 2>/dev/null || true; } | awk -v root="$1" '
+    {
+      p = $1; pp = $2; parent[p] = pp; has_kid[pp] = 1
+      a0 = $3; sub(/^.*\//, "", a0)
+      if (a0 == "sudo") sudos[++n] = p
+    }
+    END {
+      state = "none"
+      for (i = 1; i <= n; i++) {
+        s = sudos[i]; cur = s
+        while (cur in parent && cur != root && cur + 0 > 1) cur = parent[cur]
+        if (cur != root) continue
+        if (s in has_kid) { state = "running" }
+        else { state = "waiting"; break }
+      }
+      print state
+    }
+  ') || REPLY=none
+  [ -n "$REPLY" ] || REPLY=none
+}
+
+# _ui_brew_line_advance: scan only bytes appended to $OMAMAC_LOG since
+# _UI_LOG_POS, updating _UI_LAST_BREW_LINE and _UI_LOG_POS. The offset moves
+# only past whole lines, so a line still being written is read in full on the
+# next tick. LC_ALL=C makes ${#l} count bytes, which is what the offset is in.
+_ui_brew_line_advance() {
+  local size l LC_ALL=C
+  [ "$OMAMAC_LOG" != /dev/null ] && [ -f "$OMAMAC_LOG" ] || return 0
+  size=$(stat -f %z "$OMAMAC_LOG" 2>/dev/null) || return 0
+  [ "$size" -gt "$_UI_LOG_POS" ] || return 0
+  while IFS= read -r l; do
+    _UI_LOG_POS=$((_UI_LOG_POS + ${#l} + 1))
+    [[ $l != '==> '* ]] || _UI_LAST_BREW_LINE=${l#==> }
+  done < <(tail -c +$((_UI_LOG_POS + 1)) "$OMAMAC_LOG" 2>/dev/null)
 }
 
 # _ui_brew_line <offset>: REPLY is the last line Homebrew started with ==> in
@@ -305,21 +364,21 @@ _ui_reason() {
   REPLY+=.
 }
 
-# _ui_password_label <title> <offset> <lead>: sudo is waiting on the line
+# _ui_password_label <title> <lead>: sudo is waiting on the line
 # below the row's empty one. The row says who needs the password, that line
 # why; the cursor goes back to where sudo left it.
 _ui_password_label() {
-  local who=${1#* } verb=needs its=its pad row
+  local who=${1#* } lead=$2 verb=needs its=its pad row
   # "Upgrading Zoom, Google Drive": several apps.
   if [[ $who == *,* || $who == *" and "* ]]; then verb=need its=their; fi
-  _ui_brew_line "$2"
-  _ui_reason "$REPLY" "$its"
+  _ui_brew_line_advance
+  _ui_reason "$_UI_LAST_BREW_LINE" "$its"
   if [ -n "$UI_STAGE_NAME" ]; then
-    printf -v row '%s%s›%s %-*s %s%s %s your Mac password%s' "$3" "$UI_YELLOW" "$UI_OFF" "$UI_NAME" "$UI_STAGE_NAME" "$UI_YELLOW" "$who" "$verb" "$UI_OFF"
-    printf -v pad '%*s' $((${#3} + 2 + UI_NAME + 1)) ''
+    printf -v row '%s%s›%s %-*s %s%s %s your Mac password%s' "$lead" "$UI_YELLOW" "$UI_OFF" "$UI_NAME" "$UI_STAGE_NAME" "$UI_YELLOW" "$who" "$verb" "$UI_OFF"
+    printf -v pad '%*s' $((${#lead} + 2 + UI_NAME + 1)) ''
   else
-    printf -v row '%s%s›%s %s%s %s your Mac password%s' "$3" "$UI_YELLOW" "$UI_OFF" "$UI_YELLOW" "$who" "$verb" "$UI_OFF"
-    printf -v pad '%*s' $((${#3} + 2)) ''
+    printf -v row '%s%s›%s %s%s %s your Mac password%s' "$lead" "$UI_YELLOW" "$UI_OFF" "$UI_YELLOW" "$who" "$verb" "$UI_OFF"
+    printf -v pad '%*s' $((${#lead} + 2)) ''
   fi
   printf '\e7\e[2A\r\e[K%s\e[1B\r\e[K%s%s%s%s\e8' "$row" "$pad" "$UI_DIM" "$REPLY" "$UI_OFF"
 }
@@ -353,6 +412,7 @@ _ui_size() {
 # _ui_strip <text>: REPLY is the text without its colour codes.
 _ui_strip() {
   REPLY=$1
+  [[ $REPLY == *$'\e'* ]] || return 0
   while [[ $REPLY =~ $'\e'\[[0-9\;]*m ]]; do REPLY=${REPLY/"${BASH_REMATCH[0]}"/}; done
 }
 

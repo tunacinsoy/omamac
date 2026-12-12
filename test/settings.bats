@@ -611,3 +611,20 @@ three_finger_drag=$1/" "$REPO_ROOT/test/fixtures/bare.env" > "$f"
   [ "$(stat -f %m "$f")" = "$before" ]
   [[ "$(stub_calls)" != *activateSettings* ]]
 }
+
+@test "Ctrl 1–6 batches com.apple.symbolichotkeys into one export and one import per operation" {
+  : > "$STUB_LOG"
+  in_lib 'CHOICES[desktops]=yes; settings_apply desktops'
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^defaults export com.apple.symbolichotkeys ' "$STUB_LOG")" -eq 1 ]
+  [ "$(grep -c '^defaults import com.apple.symbolichotkeys ' "$STUB_LOG")" -eq 1 ]
+  : > "$STUB_LOG"
+  in_lib 'settings_check desktops'
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^defaults export com.apple.symbolichotkeys ' "$STUB_LOG")" -eq 1 ]
+  : > "$STUB_LOG"
+  in_lib 'settings_uninstall desktops'
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^defaults export com.apple.symbolichotkeys ' "$STUB_LOG")" -eq 1 ]
+  [ "$(grep -c '^defaults import com.apple.symbolichotkeys ' "$STUB_LOG")" -eq 1 ]
+}
