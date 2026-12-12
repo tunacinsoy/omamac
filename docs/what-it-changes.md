@@ -138,6 +138,8 @@ Only for the answers you chose, written with `defaults`, and the Dock restarted 
 
 **Tap to drag:** in both trackpad domains, what System Settings → Accessibility → Pointer Control → Trackpad Options writes for dragging "Without Drag Lock": `Dragging` (on), `DragLock` (off) and `TrackpadThreeFingerDrag` (off), since the drag styles are one choice.
 
+**Stay awake on charger:** `pmset -c sleep 0`, the AC (charger) `sleep` value only, the same switch as System Settings → Battery → Options → "Prevent automatic sleeping on power adapter when the display is off". The display still turns off, closing the lid still sleeps the Mac, and battery values aren't touched. It's the one setting that needs your Mac password: on the first install the password you typed at the start covers it; later, omamac asks only when it has to change the value. Off puts back the AC `sleep` value from before omamac.
+
 omamac asks macOS to read the trackpad settings again straight away. If a tap doesn't click, or a double tap doesn't drag, log out and back in.
 
 `omamac update` sets them again if you changed them; the first earlier value stays in `macos-settings.tsv`.
