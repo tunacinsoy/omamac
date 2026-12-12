@@ -64,7 +64,7 @@ SETTINGS_REFUSED=0
 SETTINGS_DOCK=0
 SETTINGS_ACTIVATE=0
 SETTINGS_UNMET=()
-SETTINGS_PUT_BACK=' '
+declare -gA _SETTINGS_PUT_BACK_SEEN=()
 
 # settings_keys <answer-key>: that answer's lines.
 settings_keys() {
@@ -83,18 +83,25 @@ settings_defaults() {
   esac
 }
 
+# _settings_defaults_err <output>: classify a failed defaults call:
+# 3 = protected domain, 2 = key/domain absent, 1 = unexpected error (printed).
+_settings_defaults_err() {
+  case $1 in
+    *'Could not write domain'*) return 3 ;;
+    *'does not exist'* | *'Could not find key'* | *'not found'*) return 2 ;;
+    *) printf '%s\n' "$1" >&2; return 1 ;;
+  esac
+}
+
 # settings_read <domain> <key>: "<type> <value>" or "absent". Returns 3 when
 # the domain refuses to be read, 1 on any other error.
 settings_read() {
-  local out type
+  local out type rc=0
   [ "$1" != com.apple.symbolichotkeys ] || { settings_hotkey_read "$1" "$2"; return; }
   if ! out=$(settings_defaults read "$1" "$2" 2>&1); then
-    case $out in
-      *'Could not write domain'*) return 3 ;;
-      *'does not exist'* | *'Could not find key'* | *'not found'*) echo absent ;;
-      *) echo "$out" >&2; return 1 ;;
-    esac
-    return 0
+    _settings_defaults_err "$out" || rc=$?
+    [ "$rc" -eq 2 ] && { echo absent; return 0; }
+    return "$rc"
   fi
   type=$(settings_defaults read-type "$1" "$2") || return 1
   case $type in
@@ -122,7 +129,7 @@ settings_same() {
 settings_write() {
   local out flag=-int
   case $3 in
-    hotkey) settings_hotkey_put "$1" "$2" "$(settings_hotkey_json "$4")"; return ;;
+    hotkey) _settings_hotkey_json "$4"; settings_hotkey_put "$1" "$2" "$REPLY"; return ;;
     json) settings_hotkey_put "$1" "$2" "$4"; return ;;
   esac
   [ "$3" != boolean ] || flag=-bool
@@ -134,29 +141,47 @@ settings_write() {
   fi
 }
 
-# settings_hotkey_json <key code>: a shortcut that is on: Ctrl (262144) and
-# the key, with no character (65535).
+# _settings_hotkey_json <key code>: sets REPLY to the shortcut JSON (Ctrl + key).
+_settings_hotkey_json() {
+  REPLY='{"enabled":true,"value":{"parameters":[65535,'"$1"',262144],"type":"standard"}}'
+}
+
+# settings_hotkey_json <key code>: prints the shortcut JSON.
 settings_hotkey_json() {
-  echo '{"enabled":true,"value":{"parameters":[65535,'"$1"',262144],"type":"standard"}}'
+  _settings_hotkey_json "$1"
+  printf '%s\n' "$REPLY"
+}
+
+# _settings_hotkey_inspect <copy> <key path>: sets REPLY to "absent",
+# "hotkey <code>" (only when the entry matches omamac's exact standard Ctrl
+# shortcut), or "json <json>", without mutating <copy>.
+_settings_hotkey_inspect() {
+  local f=$1 path=$2 json code
+  if ! json=$(plutil -extract "$path" json -o - "$f" 2> /dev/null); then
+    REPLY=absent
+    return 0
+  fi
+  if code=$(jq -r '
+    if type == "object" and (keys | sort) == ["enabled","value"]
+       and .enabled == true
+       and (.value | type == "object" and (keys | sort) == ["parameters","type"]
+            and .type == "standard"
+            and (.parameters | type == "array" and length == 3
+                 and .[0] == 65535 and (.[1] | type == "number") and .[2] == 262144))
+    then .value.parameters[1] else empty end
+  ' <<< "$json" 2> /dev/null) && [ -n "$code" ]; then
+    REPLY="hotkey $code"
+  else
+    REPLY="json $json"
+  fi
 }
 
 # settings_hotkey_get <copy> <domain> <key path>: settings_read for one
 # entry, on a temp file the caller removes.
 settings_hotkey_get() {
-  local f=$1 xml json code
-  defaults export "$2" "$f" || return 1
-  xml=$(plutil -extract "$3" xml1 -o - "$f" 2> /dev/null) || { echo absent; return 0; }
-  json=$(plutil -extract "$3" json -o - "$f") || return 1
-  # On only when the entry is exactly what omamac writes, compared as XML:
-  # plutil's JSON has no fixed key order. Writing it over the copy is safe,
-  # the copy is never imported.
-  code=$(plutil -extract "$3.value.parameters.1" raw "$f" 2> /dev/null) || code=x
-  if plutil -replace "$3" -json "$(settings_hotkey_json "$code")" "$f" 2> /dev/null &&
-    [ "$(plutil -extract "$3" xml1 -o - "$f")" = "$xml" ]; then
-    echo "hotkey $code"
-  else
-    echo "json $json"
-  fi
+  defaults export "$2" "$1" || return 1
+  _settings_hotkey_inspect "$1" "$3" || return 1
+  printf '%s\n' "$REPLY"
 }
 
 settings_hotkey_read() {
@@ -167,19 +192,25 @@ settings_hotkey_read() {
   return "$rc"
 }
 
+# _settings_hotkey_stage <copy> <key path> <json>: mutate <copy> in place
+# (no export/import). An empty JSON removes the entry.
+_settings_hotkey_stage() {
+  local f=$1 path=$2 json=$3 parent=${2%.*}
+  if [ -z "$json" ]; then
+    plutil -extract "$path" raw "$f" > /dev/null 2>&1 || return 0
+    plutil -remove "$path" "$f" || return 1
+  else
+    plutil -extract "$parent" raw "$f" > /dev/null 2>&1 || plutil -insert "$parent" -dictionary "$f" || return 1
+    plutil -replace "$path" -json "$json" "$f" || return 1
+  fi
+}
+
 # settings_hotkey_set <copy> <domain> <key path> <json>: one import. An
 # empty JSON removes the entry; one already gone counts as done.
 settings_hotkey_set() {
-  local f=$1 parent=${3%.*}
-  defaults export "$2" "$f" || return 1
-  if [ -z "$4" ]; then
-    plutil -extract "$3" raw "$f" > /dev/null 2>&1 || return 0
-    plutil -remove "$3" "$f" || return 1
-  else
-    plutil -extract "$parent" raw "$f" > /dev/null 2>&1 || plutil -insert "$parent" -dictionary "$f" || return 1
-    plutil -replace "$3" -json "$4" "$f" || return 1
-  fi
-  defaults import "$2" "$f"
+  defaults export "$2" "$1" || return 1
+  _settings_hotkey_stage "$1" "$3" "$4" || return 1
+  defaults import "$2" "$1"
 }
 
 settings_hotkey_put() {
@@ -190,30 +221,31 @@ settings_hotkey_put() {
   return "$rc"
 }
 
-# settings_label <key>: the name shown to the user.
-settings_label() {
+# _settings_label <key>: sets REPLY to the name shown to the user.
+_settings_label() {
   case $1 in
-    reduceMotion | ReduceMotionEnabled) echo "Reduce motion" ;;
-    AppleSymbolicHotKeys.*) echo "Ctrl 1–6" ;;
-    mru-spaces) echo "Spaces order" ;;
-    AppleSpacesSwitchOnActivate) echo "Switching to an app's desktop" ;;
-    EnableTiledWindowMargins) echo "Window margins" ;;
-    StandardHideWidgets | StageManagerHideWidgets) echo "Desktop widgets" ;;
-    show-recents) echo "Suggested and recent apps" ;;
-    autohide) echo "Dock auto-hide" ;;
-    Clicking | com.apple.mouse.tapBehavior) echo "Tap to click" ;;
-    Dragging | DragLock | TrackpadThreeFingerDrag) echo "Tap to drag" ;;
-    *) echo "$1" ;;
+    reduceMotion | ReduceMotionEnabled) REPLY="Reduce motion" ;;
+    AppleSymbolicHotKeys.*) REPLY="Ctrl 1–6" ;;
+    mru-spaces) REPLY="Spaces order" ;;
+    AppleSpacesSwitchOnActivate) REPLY="Switching to an app's desktop" ;;
+    EnableTiledWindowMargins) REPLY="Window margins" ;;
+    StandardHideWidgets | StageManagerHideWidgets) REPLY="Desktop widgets" ;;
+    show-recents) REPLY="Suggested and recent apps" ;;
+    autohide) REPLY="Dock auto-hide" ;;
+    Clicking | com.apple.mouse.tapBehavior) REPLY="Tap to click" ;;
+    Dragging | DragLock | TrackpadThreeFingerDrag) REPLY="Tap to drag" ;;
+    *) REPLY=$1 ;;
   esac
 }
 
+# settings_label <key>: the name shown to the user.
+settings_label() {
+  _settings_label "$1"
+  printf '%s\n' "$REPLY"
+}
+
 settings_recorded() {
-  local d k
-  [ -f "$OMAMAC_SETTINGS_RECORD" ] || return 1
-  while IFS=$'\t' read -r d k _; do
-    [ "$d $k" != "$1 $2" ] || return 0
-  done < "$OMAMAC_SETTINGS_RECORD"
-  return 1
+  settings_before "$1" "$2" > /dev/null
 }
 
 # settings_note <domain> <key> <before>: after a successful write, tell the
@@ -224,14 +256,59 @@ settings_note() {
   local label
   if settings_recorded "$1" "$2"; then
     # Once per label per run (Reduce motion is two keys, Tap to click three).
-    label=$(settings_label "$2")
-    case $SETTINGS_PUT_BACK in *"|$label|"*) return 0 ;; esac
-    SETTINGS_PUT_BACK+="|$label| "
+    _settings_label "$2"
+    label=$REPLY
+    [ -z "${_SETTINGS_PUT_BACK_SEEN[$label]:-}" ] || return 0
+    _SETTINGS_PUT_BACK_SEEN[$label]=1
     ui_info "Put back: $label"
   else
     mkdir -p "$OMAMAC_STATE_DIR"
     printf '%s\t%s\t%s\n' "$1" "$2" "${3// /$'\t'}" >> "$OMAMAC_SETTINGS_RECORD"
   fi
+}
+
+# _settings_apply_hotkeys <line>…: batch all com.apple.symbolichotkeys writes
+# into ONE defaults export and at most ONE defaults import.
+_settings_apply_hotkeys() {
+  local copy line d k t v i j rc=0
+  local p_keys=() p_cur=()
+  copy=$(mktemp) || return 1
+  if ! defaults export com.apple.symbolichotkeys "$copy"; then
+    rm -f -- "$copy"
+    return 1
+  fi
+  for line in "$@"; do
+    read -r d k t v <<< "$line"
+    OMAMAC_STEP="setting $k in $d"
+    if ! _settings_hotkey_inspect "$copy" "$k"; then
+      rm -f -- "$copy"; return 1
+    fi
+    ! settings_same "$REPLY" "$t" "$v" || continue
+    p_keys+=("$k")
+    p_cur+=("$REPLY")
+    _settings_hotkey_json "$v"
+    if ! _settings_hotkey_stage "$copy" "$k" "$REPLY"; then
+      rm -f -- "$copy"; return 1
+    fi
+  done
+  if [ "${#p_keys[@]}" -eq 0 ]; then
+    rm -f -- "$copy"
+    return 0
+  fi
+  OMAMAC_STEP="setting ${p_keys[0]} in com.apple.symbolichotkeys"
+  defaults import com.apple.symbolichotkeys "$copy" || rc=$?
+  rm -f -- "$copy"
+  [ "$rc" -eq 0 ] || return "$rc"
+  settings_changed com.apple.symbolichotkeys
+  for i in "${!p_keys[@]}"; do
+    if ! settings_note com.apple.symbolichotkeys "${p_keys[$i]}" "${p_cur[$i]}"; then
+      # No record line, no change: put the changed hotkeys back.
+      for ((j = 0; j < ${#p_keys[@]}; j++)); do
+        settings_restore com.apple.symbolichotkeys "${p_keys[$j]}" "${p_cur[$j]}" || true
+      done
+      return 1
+    fi
+  done
 }
 
 # settings_one <domain> <key> <type> <value>: make the key the wanted value.
@@ -319,22 +396,27 @@ settings_unit() {
 # all seven. A full run says a ✓ row per answer; omamac configure, which names
 # one, says its own.
 settings_apply() {
-  local answer line d k t v rc unit=() answers=("$@")
+  local answer line d k t v rc unit=() hotkeys=() answers=("$@")
   SETTINGS_REFUSED=0
   SETTINGS_DOCK=0
   SETTINGS_ACTIVATE=0
-  SETTINGS_PUT_BACK=' '
+  _SETTINGS_PUT_BACK_SEEN=()
   [ "${#answers[@]}" -gt 0 ] || answers=("${SETTINGS_ANSWERS[@]}")
   for answer in "${answers[@]}"; do
     [ "${CHOICES[$answer]:-}" = yes ] || continue
-    unit=()
-    while IFS= read -r line; do
+    unit=() hotkeys=()
+    local -n _answer_keys="SETTINGS_KEYS_$answer"
+    for line in "${_answer_keys[@]}"; do
       read -r d k t v <<< "$line"
       case $d in
         com.apple.universalaccess | com.apple.Accessibility) unit+=("$line"); continue ;;
+        com.apple.symbolichotkeys) hotkeys+=("$line"); continue ;;
       esac
       settings_one "$d" "$k" "$t" "$v" || { settings_reload; return 1; }
-    done < <(settings_keys "$answer")
+    done
+    if [ "${#hotkeys[@]}" -gt 0 ]; then
+      _settings_apply_hotkeys "${hotkeys[@]}" || { settings_reload; return 1; }
+    fi
     if [ "${#unit[@]}" -gt 0 ]; then
       rc=0
       settings_unit "${unit[@]}" || rc=$?
@@ -443,9 +525,55 @@ settings_drop() {
   local d k rest tmp
   tmp=$(mktemp "$OMAMAC_SETTINGS_RECORD.XXXXXX")
   while IFS=$'\t' read -r d k rest; do
-    [ "$d $k" = "$1 $2" ] || printf '%s\t%s\t%s\n' "$d" "$k" "$rest" >> "$tmp"
-  done < "$OMAMAC_SETTINGS_RECORD"
+    [ "$d $k" = "$1 $2" ] || printf '%s\t%s\t%s\n' "$d" "$k" "$rest"
+  done < "$OMAMAC_SETTINGS_RECORD" > "$tmp"
   if [ -s "$tmp" ]; then mv -- "$tmp" "$OMAMAC_SETTINGS_RECORD"; else rm -f -- "$tmp" "$OMAMAC_SETTINGS_RECORD"; fi
+}
+
+# _settings_drop_many <domain:key>…: remove several keys from the record in one rewrite.
+_settings_drop_many() {
+  local d k rest tmp key
+  local -A drop=()
+  [ -f "$OMAMAC_SETTINGS_RECORD" ] || return 0
+  for key in "$@"; do drop[$key]=1; done
+  tmp=$(mktemp "$OMAMAC_SETTINGS_RECORD.XXXXXX")
+  while IFS=$'\t' read -r d k rest; do
+    [ -n "${drop[$d:$k]:-}" ] || printf '%s\t%s\t%s\n' "$d" "$k" "$rest"
+  done < "$OMAMAC_SETTINGS_RECORD" > "$tmp"
+  if [ -s "$tmp" ]; then mv -- "$tmp" "$OMAMAC_SETTINGS_RECORD"; else rm -f -- "$tmp" "$OMAMAC_SETTINGS_RECORD"; fi
+}
+
+# _settings_uninstall_hotkeys <key>…: batch all recorded hotkey restores into
+# ONE defaults export and ONE defaults import, then drop their record lines.
+_settings_uninstall_hotkeys() {
+  local copy k before t v rc=0 staged=() drop_keys=()
+  for k in "$@"; do
+    before=$(settings_before com.apple.symbolichotkeys "$k") || continue
+    staged+=("$k"$'\x1f'"$before")
+    drop_keys+=("com.apple.symbolichotkeys:$k")
+  done
+  [ "${#staged[@]}" -gt 0 ] || return 0
+  OMAMAC_STEP="putting back Ctrl 1–6"
+  copy=$(mktemp) || return 1
+  if ! defaults export com.apple.symbolichotkeys "$copy"; then
+    rm -f -- "$copy"; return 1
+  fi
+  local entry
+  for entry in "${staged[@]}"; do
+    k=${entry%%$'\x1f'*} before=${entry#*$'\x1f'}
+    if [ "$before" = absent ]; then
+      _settings_hotkey_stage "$copy" "$k" '' || { rm -f -- "$copy"; return 1; }
+    else
+      read -r t v <<< "$before"
+      if [ "$t" = hotkey ]; then _settings_hotkey_json "$v"; v=$REPLY; fi
+      _settings_hotkey_stage "$copy" "$k" "$v" || { rm -f -- "$copy"; return 1; }
+    fi
+  done
+  defaults import com.apple.symbolichotkeys "$copy" || rc=$?
+  rm -f -- "$copy"
+  [ "$rc" -eq 0 ] || return "$rc"
+  settings_changed com.apple.symbolichotkeys
+  _settings_drop_many "${drop_keys[@]}"
 }
 
 # settings_uninstall <answer-key>: put each recorded key of that answer back,
@@ -453,13 +581,17 @@ settings_drop() {
 # and a rerun finishes. A protected domain is not a failure: its lines are
 # dropped and the user is told to do it by hand.
 settings_uninstall() {
-  local d k t v before rc refused=0 unit_recorded=0
+  local line d k t v before rc refused=0 unit_recorded=0 hotkey_keys=()
+  local -n _answer_keys="SETTINGS_KEYS_$1"
   SETTINGS_DOCK=0
   SETTINGS_ACTIVATE=0
-  while read -r d k t v; do
+  for line in "${_answer_keys[@]}"; do
+    read -r d k t v <<< "$line"
+    if [ "$d" = com.apple.symbolichotkeys ]; then hotkey_keys+=("$k"); continue; fi
     before=$(settings_before "$d" "$k") || continue
     case $d in com.apple.universalaccess | com.apple.Accessibility) unit_recorded=1 ;; esac
-    OMAMAC_STEP="putting back $(settings_label "$k")"
+    _settings_label "$k"
+    OMAMAC_STEP="putting back $REPLY"
     case $d in
       com.apple.universalaccess | com.apple.Accessibility)
         # One unit: once one key is refused, the other is left alone too.
@@ -477,7 +609,10 @@ settings_uninstall() {
       settings_changed "$d"
     fi
     settings_drop "$d" "$k"
-  done < <(settings_keys "$1")
+  done
+  if [ "${#hotkey_keys[@]}" -gt 0 ]; then
+    _settings_uninstall_hotkeys "${hotkey_keys[@]}" || { settings_reload; return 1; }
+  fi
   settings_reload
   if [ "$1" = desktops ] && [ "$unit_recorded" -eq 0 ]; then
     ui_info "omamac didn't change Reduce motion; if you turned it on yourself, search for Reduce motion in System Settings."
@@ -487,19 +622,36 @@ settings_uninstall() {
 # settings_check <answer-key>: sets SETTINGS_UNMET to the names of the keys that
 # no longer hold the wanted value, and SETTINGS_REFUSED to 1 when a protected
 # domain can't be read (that key is left out). Not run in a subshell.
+# Batches all com.apple.symbolichotkeys checks into a single defaults export.
 settings_check() {
-  local d k t v cur rc label
+  local line d k t v cur rc label hotkey_copy=''
+  local -n _answer_keys="SETTINGS_KEYS_$1"
+  local -A unmet_seen=()
   SETTINGS_UNMET=()
   SETTINGS_REFUSED=0
-  while read -r d k t v; do
+  for line in "${_answer_keys[@]}"; do
+    read -r d k t v <<< "$line"
     rc=0
-    cur=$(settings_read "$d" "$k" 2>/dev/null) || rc=$?
+    if [ "$d" = com.apple.symbolichotkeys ]; then
+      if [ -z "$hotkey_copy" ]; then
+        hotkey_copy=$(mktemp) || rc=1
+        [ "$rc" -ne 0 ] || defaults export com.apple.symbolichotkeys "$hotkey_copy" 2>/dev/null || rc=1
+      fi
+      if [ "$rc" -eq 0 ]; then
+        _settings_hotkey_inspect "$hotkey_copy" "$k" || rc=$?
+        cur=$REPLY
+      fi
+    else
+      cur=$(settings_read "$d" "$k" 2>/dev/null) || rc=$?
+    fi
     if [ "$rc" -eq 3 ]; then
       SETTINGS_REFUSED=1
       continue
     fi
     [ "$rc" -ne 0 ] || ! settings_same "$cur" "$t" "$v" || continue
-    label=$(settings_label "$k")
-    case " ${SETTINGS_UNMET[*]:-} " in *" $label "*) ;; *) SETTINGS_UNMET+=("$label") ;; esac
-  done < <(settings_keys "$1")
+    _settings_label "$k"
+    label=$REPLY
+    [ -n "${unmet_seen[$label]:-}" ] || { unmet_seen[$label]=1; SETTINGS_UNMET+=("$label"); }
+  done
+  [ -z "$hotkey_copy" ] || rm -f -- "$hotkey_copy"
 }

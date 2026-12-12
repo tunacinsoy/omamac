@@ -247,3 +247,9 @@ keys() {
   [[ "$output" == *"usage: omamac-herdr-mode"* ]]
   [ ! -s "$STUB_LOG" ]
 }
+
+@test "mode switch and exit do not run redundant herdr pane list refreshes" {
+  keys $'t\e' pane
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^herdr pane list$' "$STUB_LOG")" -eq 1 ]
+}

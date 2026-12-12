@@ -29,6 +29,8 @@ fail() {
   exit 1
 }
 
+declare -A OPPOSITE=([left]=right [right]=left [up]=down [down]=up)
+
 pane="" tab="" ws=""
 refresh() {
   read -r pane tab ws < <(herdr pane list |
@@ -52,37 +54,31 @@ neighbor() {
 
 # tab_offset <steps> [nowrap]: prints the tab that many steps from the
 # focused one, wrapping around the ends unless nowrap. Prints nothing when
-# there's only one tab, or with nowrap past either end.
+# there's only one tab, or with nowrap past either end. Computed in one jq pass.
 tab_offset() {
-  local -a ids
-  mapfile -t ids < <(herdr tab list --workspace "$ws" | jq -r '.result.tabs | sort_by(.number) | .[].tab_id')
-  local n=${#ids[@]} i j
-  ((n > 1)) || return 0
-  for i in "${!ids[@]}"; do
-    [[ ${ids[$i]} == "$tab" ]] || continue
-    j=$((i + $1))
-    if [[ ${2:-} == nowrap ]] && ((j < 0 || j >= n)); then return 0; fi
-    echo "${ids[$(((j + n) % n))]}"
-    return 0
-  done
+  herdr tab list --workspace "$ws" | jq -r \
+    --arg cur "$tab" --argjson step "$1" --arg nowrap "${2:-}" '
+    (.result.tabs | sort_by(.number) | map(.tab_id)) as $ids
+    | ($ids | length) as $n
+    | ($ids | index($cur)) as $i
+    | if $n <= 1 or $i == null then empty
+      else
+        ($i + $step) as $j
+        | if $nowrap == "nowrap" and ($j < 0 or $j >= $n) then empty
+          else $ids[(($j % $n) + $n) % $n] end
+      end'
 }
 
 # pane_offset <steps>: prints the pane that many steps from the focused one
-# in layout order, wrapping around.
+# in layout order, wrapping around. Computed in one jq pass.
 pane_offset() {
-  local -a ids
-  mapfile -t ids < <(herdr pane layout --pane "$pane" | jq -r '.result.layout.panes[].pane_id')
-  local n=${#ids[@]} i
-  ((n > 1)) || return 0
-  for i in "${!ids[@]}"; do
-    [[ ${ids[$i]} == "$pane" ]] || continue
-    echo "${ids[$(((i + $1 + n) % n))]}"
-    return 0
-  done
-}
-
-opposite() {
-  case $1 in left) echo right ;; right) echo left ;; up) echo down ;; down) echo up ;; esac
+  herdr pane layout --pane "$pane" | jq -r \
+    --arg cur "$pane" --argjson step "$1" '
+    (.result.layout.panes | map(.pane_id)) as $ids
+    | ($ids | length) as $n
+    | ($ids | index($cur)) as $i
+    | if $n <= 1 or $i == null then empty
+      else $ids[((($i + $step) % $n) + $n) % $n] end'
 }
 
 # Alt h/l: focus the pane that way, or at the edge the tab that way.
@@ -114,7 +110,7 @@ grow_toward() {
   [[ -n $(neighbor "$1") ]] && herdr pane resize --pane "$pane" --direction "$1" >/dev/null
 }
 shrink_from() {
-  [[ -n $(neighbor "$1") ]] && herdr pane resize --pane "$pane" --direction "$(opposite "$1")" >/dev/null
+  [[ -n $(neighbor "$1") ]] && herdr pane resize --pane "$pane" --direction "${OPPOSITE[$1]}" >/dev/null
 }
 # Resize mode's hjkl. At the screen edge there is nothing to grow into, so
 # herdr moves the pane's other border toward X: the key still moves a
@@ -201,18 +197,26 @@ draw() {
   msg=""
 }
 
+# Direction lookup for hjkl / arrow keys shared across modes.
+declare -A KEY_DIR=([h]=left [LEFT]=left [j]=down [DOWN]=down [k]=up [UP]=up [l]=right [RIGHT]=right)
+
 # Each mode reads one key, then sets mode to the next mode, to "" to close
-# the popup, or leaves it as it is to stay (the sticky keys).
+# the popup, or leaves it as it is to stay (the sticky keys). Sets dirty=1
+# only when a sticky action changed focus/layout so the loop skips redundant
+# `herdr pane list` refreshes on exit, mode switches, and info messages.
+dirty=0
+
 mode_pane() {
   draw PANE "←↓↑→/hjkl focus │ n new │ d down │ r right │ x close │ f fullscreen │ c note │ Tab next │ t m o modes"
   read_key || { mode=""; return; }
-  local t
+  local t dir=${KEY_DIR[$key]:-}
+  if [[ -n $dir ]]; then
+    herdr pane focus --pane "$pane" --direction "$dir" >/dev/null
+    dirty=1
+    return
+  fi
   case $key in
-    h | LEFT) herdr pane focus --pane "$pane" --direction left >/dev/null ;;
-    j | DOWN) herdr pane focus --pane "$pane" --direction down >/dev/null ;;
-    k | UP) herdr pane focus --pane "$pane" --direction up >/dev/null ;;
-    l | RIGHT) herdr pane focus --pane "$pane" --direction right >/dev/null ;;
-    $'\t') t=$(pane_offset 1); [[ -n $t ]] && focus_pane_id "$t" ;;
+    $'\t') t=$(pane_offset 1); [[ -n $t ]] && focus_pane_id "$t"; dirty=1 ;;
     n) new_pane; mode="" ;;
     d) herdr pane split --pane "$pane" --direction down --focus >/dev/null; mode="" ;;
     r) herdr pane split --pane "$pane" --direction right --focus >/dev/null; mode="" ;;
@@ -260,17 +264,19 @@ mode_tab() {
 mode_resize() {
   draw RESIZE "←↓↑→/hjkl increase │ HJKL decrease │ + = increase │ - decrease │ p t m o modes"
   read_key || { mode=""; return; }
+  local dir=${KEY_DIR[$key]:-}
+  if [[ -n $dir ]]; then
+    border_toward "$dir"
+    dirty=1
+    return
+  fi
   case $key in
-    h | LEFT) border_toward left ;;
-    j | DOWN) border_toward down ;;
-    k | UP) border_toward up ;;
-    l | RIGHT) border_toward right ;;
-    H) shrink_from left ;;
-    J) shrink_from down ;;
-    K) shrink_from up ;;
-    L) shrink_from right ;;
-    + | =) grow_all ;;
-    -) shrink_all ;;
+    H) shrink_from left; dirty=1 ;;
+    J) shrink_from down; dirty=1 ;;
+    K) shrink_from up; dirty=1 ;;
+    L) shrink_from right; dirty=1 ;;
+    + | =) grow_all; dirty=1 ;;
+    -) shrink_all; dirty=1 ;;
     p) mode=pane ;; t) mode=tab ;; m) mode=move ;; o) mode=session ;;
     $'\x11') quit_session; mode="" ;;
     r | ESC | ENTER | $'\a') mode="" ;;
@@ -280,13 +286,15 @@ mode_resize() {
 mode_move() {
   draw MOVE "←↓↑→/hjkl move pane │ n/Tab next │ p previous │ t r o modes"
   read_key || { mode=""; return; }
+  local dir=${KEY_DIR[$key]:-}
+  if [[ -n $dir ]]; then
+    swap_toward "$dir"
+    dirty=1
+    return
+  fi
   case $key in
-    h | LEFT) swap_toward left ;;
-    j | DOWN) swap_toward down ;;
-    k | UP) swap_toward up ;;
-    l | RIGHT) swap_toward right ;;
-    n | $'\t') swap_offset 1 ;;
-    p) swap_offset -1 ;;
+    n | $'\t') swap_offset 1; dirty=1 ;;
+    p) swap_offset -1; dirty=1 ;;
     t) mode=tab ;; r) mode=resize ;; o) mode=session ;;
     $'\x11') quit_session; mode="" ;;
     m | ESC | ENTER | $'\a') mode="" ;;
@@ -324,7 +332,18 @@ case ${1:-} in
 esac
 
 [[ -x $prefix/bin/jq ]] || fail "jq is missing. Fix: brew install jq"
-refresh
+# One-shot chords already receive HERDR_ACTIVE_* from herdr when run in a pane;
+# skip the extra `herdr pane list | jq` startup fork when all three are present.
+case $1 in
+  focus-or-tab | new-pane | grow | shrink | quit)
+    if [[ -n ${HERDR_ACTIVE_PANE_ID:-} && -n ${HERDR_ACTIVE_TAB_ID:-} && -n ${HERDR_ACTIVE_WORKSPACE_ID:-} ]]; then
+      pane=$HERDR_ACTIVE_PANE_ID tab=$HERDR_ACTIVE_TAB_ID ws=$HERDR_ACTIVE_WORKSPACE_ID
+    else
+      refresh
+    fi
+    ;;
+  *) refresh ;;
+esac
 [[ -n $pane ]] || fail "herdr isn't running."
 
 case $1 in
@@ -338,8 +357,9 @@ case $1 in
     /bin/stty -ixon 2>/dev/null
     mode=$1
     while [[ -n $mode ]]; do
+      dirty=0
       "mode_$mode"
-      refresh
+      [[ -z $mode || $dirty -eq 0 ]] || refresh
     done
     ;;
 esac

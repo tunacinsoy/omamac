@@ -127,3 +127,16 @@ have_cask() {
   T_BREW_LIST_FAIL=1 in_lib 'core_cask_state ghostty'
   [ "$status" -ne 0 ]
 }
+
+@test "cask cache: one brew list covers repeated state and listed checks until cleared" {
+  have_cask ghostty
+  in_lib 'core_casks_load
+    _core_cask_state ghostty; echo "$REPLY"
+    core_cask_listed ghostty && echo listed
+    _core_cask_state docker-desktop; echo "$REPLY"
+    core_cask_cache_clear
+    _core_cask_state ghostty; echo "$REPLY"'
+  [ "$status" -eq 0 ]
+  [ "$output" = $'brew\nlisted\nmissing\nbrew' ]
+  [ "$(grep -c '^brew list --cask' "$STUB_LOG")" -eq 2 ]
+}

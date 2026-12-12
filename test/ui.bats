@@ -409,3 +409,10 @@ to change system files." ]
   run --separate-stderr kit 'ui_stages 2; ui_stage Apps; OMAMAC_STEP="upgrading VLC"; ui_run_download closed "Upgrading VLC" false || ui_stopped "run omamac update again"'
   [[ "$(printf '%s' "$stderr" | uncoloured)" == *"Apps            Upgrading VLC didn't finish"* ]]
 }
+
+@test "download progress: preserves a caller's EXIT trap" {
+  export OMAMAC_TEST_UI_TERMINAL=1
+  run kit 'trap "echo caller-exit-ran" EXIT; ui_run_download closed "Upgrading VLC" sleep 0.4'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"caller-exit-ran"* ]]
+}

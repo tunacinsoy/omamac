@@ -78,7 +78,8 @@ remove_app() {
     ui_info "$label isn't installed by omamac."
     exit 0
   fi
-  state=$(core_cask_state "$cask") || return
+  _core_cask_state "$cask" || return
+  state=$REPLY
   if [ "$state" = hand ]; then
     remove_box "$label: installed by hand, so the app stays. omamac only forgets your pick." \
       "App"$'\t'"${APP_BUNDLE[$id]} stays: it was installed by hand" "omamac"$'\t'"forgets your pick"
@@ -111,6 +112,7 @@ remove_app() {
       OMAMAC_STEP="removing $label"
       # In the open: a cask may need sudo, and Homebrew asks for it itself.
       ui_run_open "Removing $label" "$OMAMAC_BREW_PREFIX/bin/brew" uninstall --cask "${zap[@]}" "$cask" || return
+      core_cask_cache_clear
     fi
     # A hand-installed app stays, and so does its tile.
     dock_remove_app "${APP_BUNDLE[$id]}" "$label" || return
@@ -147,7 +149,8 @@ remove_docker() {
     remove_done "colima is removed" colima removed
     return
   fi
-  state=$(core_cask_state docker-desktop) || return
+  _core_cask_state docker-desktop || return
+  state=$REPLY
   # A trashed app has nothing to write to.
   [ "$state" != brew ] || remove_app_management_ok "$app" docker-desktop
   # A hand-installed app has no cask, so Homebrew has no data list to delete.
@@ -246,7 +249,7 @@ remove_refuse_core() {
 # changed before "Remove?" is yes, and the choice is saved last, so a failure
 # leaves it saved for doctor to report.
 remove_run() {
-  local name=${1:-} key='' k v label status tool joined list ids=() options=() tools=() all=() apps=()
+  local name=${1:-} key='' k label status tool joined list ids=() tools=() all=() apps=()
   OMAMAC_STEP='checking what to remove'
   if [ "$#" -eq 0 ]; then
     remove_menu
@@ -255,16 +258,17 @@ remove_run() {
   case $name in
     colima | docker-desktop) remove_docker "$name"; return ;;
   esac
-  mapfile -t apps < <(apps_ids)
-  for v in "${apps[@]}"; do
-    [ "$name" != "$v" ] || { remove_app "$name"; return; }
-  done
+  if [ -n "${APP_KEY[$name]:-}" ]; then
+    remove_app "$name"
+    return
+  fi
   for k in "${REMOVE_KEYS[@]}"; do
     if question_has "$k" "$name"; then key=$k; fi
     mapfile -t ids < <(question_values "$k")
     all+=("${ids[@]}")
   done
   if [ -z "$key" ]; then
+    mapfile -t apps < <(apps_ids)
     ui_fail "omamac can't remove '$name'. It can remove: $(clis_join "${all[@]}" "${apps[@]}" colima docker-desktop)."
     exit 2
   fi
@@ -308,6 +312,7 @@ remove_run() {
         ui_run "Removing $label" "$OMAMAC_BREW_PREFIX/bin/brew" uninstall "${CLI_FORMULA[$name]}"
       else
         ui_run "Removing $label" "$OMAMAC_BREW_PREFIX/bin/brew" uninstall --cask "${CLI_CASK[$name]}"
+        core_cask_cache_clear
       fi
     fi
   fi

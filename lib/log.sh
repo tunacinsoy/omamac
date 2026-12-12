@@ -4,14 +4,15 @@
 
 # log_start: a new log in $OMAMAC_STATE_DIR/logs; sets and exports OMAMAC_LOG.
 log_start() {
-  local dir="$OMAMAC_STATE_DIR/logs" old
+  local dir="$OMAMAC_STATE_DIR/logs"
+  local -a logs
   mkdir -p "$dir"
   OMAMAC_LOG="$dir/$(date -u +%Y%m%dT%H%M%SZ).log"
   : > "$OMAMAC_LOG"
   export OMAMAC_LOG
-  # Names sort by time, so everything after the newest 10 is old.
-  # shellcheck disable=SC2012 # our own names are plain, and ls sorts them
-  ls -1 "$dir" | sort -r | tail -n +11 | while IFS= read -r old; do
-    rm -f "$dir/$old"
-  done
+  # Names sort by time ascending, so everything before the newest 10 is old.
+  logs=("$dir"/*)
+  if [ -e "${logs[0]}" ] && [ "${#logs[@]}" -gt 10 ]; then
+    rm -f -- "${logs[@]:0:${#logs[@]}-10}"
+  fi
 }

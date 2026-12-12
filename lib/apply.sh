@@ -7,14 +7,7 @@
 # apply_put <tmp> <dest>: move tmp into place only if different, so a second
 # run leaves dest (and its mtime) alone. tmp should sit in dest's folder, so
 # the mv is one rename.
-apply_put() {
-  mkdir -p "$(dirname "$2")"
-  if cmp -s "$1" "$2"; then
-    rm -f "$1"
-  else
-    mv "$1" "$2"
-  fi
-}
+apply_put() { util_put "$1" "$2"; }
 
 # apply_zsh_file: omamac's zsh file is config/zshrc from the checkout.
 apply_zsh_file() {
@@ -45,7 +38,7 @@ apply_has() {
     clis) [ -n "$(clis_chosen)" ] ;;
     apps) [ -n "$(apps_chosen)" ] ;;
     # VS Code may arrive with the apps step.
-    vscode) [ -x "$(vscode_code)" ] || [[ " $(apps_chosen | tr '\n' ' ') " == *" vscode "* ]] ;;
+    vscode) [ -x "$(vscode_code)" ] || [[ " ${CHOICES[apps_developer]:-} " == *" vscode "* ]] ;;
     *) return 0 ;;
   esac
 }
@@ -53,6 +46,7 @@ apply_has() {
 # apply_stage_count: how many stages apply_all does in this run.
 apply_stage_count() {
   local n=4 stage
+  core_casks_load 2>/dev/null || true
   for stage in password docker languages clis apps vscode; do
     if apply_has "$stage"; then n=$((n + 1)); fi
   done
@@ -62,10 +56,17 @@ apply_stage_count() {
 # apply_stage <stage> <name>: in the terminal look, the stage starts when this
 # run does it.
 apply_stage() {
-  if ui_term && apply_has "$1"; then
-    # The password step's apps, while they are still to install.
-    [ "$1" != password ] || mapfile -t APPLY_PENDING < <(apps_password_pending)
-    ui_stage "$2"
+  if ui_term; then
+    if [ "$1" = password ]; then
+      local list
+      core_casks_load 2>/dev/null || true
+      list=$(apps_password_pending) || { ui_stage "$2"; return 0; }
+      [ -n "$list" ] || return 0
+      mapfile -t APPLY_PENDING <<< "$list"
+      ui_stage "$2"
+      return 0
+    fi
+    ! apply_has "$1" || ui_stage "$2"
   fi
   return 0
 }

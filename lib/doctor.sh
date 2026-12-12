@@ -11,14 +11,14 @@
 DOCTOR_AREA=omamac DOCTOR_ALL=0
 DOCTOR_ROWS=()
 DOCTOR_AREAS=(omamac terminal theme macos)
-declare -A DOCTOR_AREA_TITLE=([omamac]=omamac [terminal]=Terminal [theme]=Theme [macos]=macOS)
+declare -gA DOCTOR_AREA_TITLE=([omamac]=omamac [terminal]=Terminal [theme]=Theme [macos]=macOS)
 
 # Every check in one table: its id (what the checks report), the name doctor
 # shows, and what it is in plain words, shown under a fine check's name by
 # --all (a ✗ or ℹ says its own). An explanation is one line, at most 76
 # columns, so it fits 80 under its name. A check about one pick (a gone
 # language, a hand-installed app) goes by the pick's own name, not a row here.
-declare -A DOCTOR_NAME=() DOCTOR_ABOUT=()
+declare -gA DOCTOR_NAME=() DOCTOR_ABOUT=()
 DOCTOR_CHECKS=()
 doctor_check() { DOCTOR_CHECKS+=("$1"); DOCTOR_NAME[$1]=$2 DOCTOR_ABOUT[$1]=$3; }
 # omamac
@@ -69,8 +69,19 @@ DOCTOR_HAVE=() DOCTOR_UPDATES=0 DOCTOR_LIST_TOOLS=0 DOCTOR_LIST_APPS=0
 # How long doctor waits for brew outdated and mise outdated, in seconds,
 # counted from when they start (after the saved answers are read).
 DOCTOR_WAIT=${OMAMAC_TEST_DOCTOR_WAIT:-10}
-DOCTOR_LOOKUP_DIR='' DOCTOR_LOOKUP_START=0 DOCTOR_BREW_LISTED=0
-declare -A DOCTOR_LOOKUP_PID=() DOCTOR_LOOKUP_OK=() DOCTOR_NEWER=() DOCTOR_BREW_VERSION=()
+DOCTOR_LOOKUP_DIR='' DOCTOR_LOOKUP_START=0 DOCTOR_BREW_FORMULAS_LISTED=0 DOCTOR_BREW_CASKS_LISTED=0
+declare -gA DOCTOR_LOOKUP_PID=() DOCTOR_LOOKUP_OK=() DOCTOR_NEWER=() DOCTOR_BREW_VERSION=() DOCTOR_MISE_VERSION=()
+
+# _doctor_load_snapshots: capture Homebrew's installed formulas and casks
+# (with cask versions) once per doctor_run so every subsequent check and
+# version lookup avoids repeated `brew list` startups.
+_doctor_load_snapshots() {
+  [ -x "$OMAMAC_BREW_PREFIX/bin/brew" ] || return 0
+  core_formula_snapshot_load 2>/dev/null || true
+  if core_casks_load_versions DOCTOR_BREW_VERSION 2>/dev/null; then
+    DOCTOR_BREW_CASKS_LISTED=1
+  fi
+}
 
 # doctor_report <ok|fail|info> <name> [<why>] [<fix>]: a check's row in
 # DOCTOR_AREA, kept for doctor_draw. Returns 1 for fail so callers can count it.
@@ -104,6 +115,14 @@ doctor_check_bash() {
 }
 
 doctor_check_gum() {
+  if [ "${_CORE_FORMULAS_SNAPSHOT:-0}" -eq 1 ]; then
+    if [ -n "${_CORE_FORMULAS_SHORT[gum]:-}" ]; then
+      doctor_report ok gum
+    else
+      doctor_report fail gum "omamac draws its output with gum" "brew install gum"
+    fi
+    return
+  fi
   if "$OMAMAC_BREW_PREFIX/bin/brew" list --formula gum >/dev/null 2>&1; then
     doctor_report ok gum
   else
@@ -280,17 +299,19 @@ doctor_check_ghostty() {
   return "$status"
 }
 
-# doctor_unanswered_fix: the commands that ask the unanswered questions, the
-# same ones update names. omamac install takes several names in one run.
+# doctor_unanswered_fix [<missing lines>]: the commands that ask the unanswered
+# questions, the same ones update names. omamac install takes several names in one run.
 doctor_unanswered_fix() {
-  local key command names=() commands=()
+  local key command names=() commands=() unanswered=${1-}
+  [ "$#" -gt 0 ] || unanswered=$(choices_missing)
   while IFS= read -r key; do
+    [ -n "$key" ] || continue
     command=$(add_command "$key") || { echo "Run the one-liner; it asks only those"; return 0; }
     case $command in
       "omamac install "*) [[ " ${names[*]} " == *" ${command#omamac install } "* ]] || names+=("${command#omamac install }") ;;
       *) commands+=("$command") ;;
     esac
-  done < <(choices_missing)
+  done <<< "$unanswered"
   [ "${#names[@]}" -eq 0 ] || commands+=("omamac install ${names[*]}")
   local IFS=,
   command="${commands[*]}"
@@ -299,7 +320,7 @@ doctor_unanswered_fix() {
 
 # Sets DOCTOR_HAS_CHOICES so the checks after it know CHOICES is loaded.
 doctor_check_choices() {
-  local what=choices message
+  local what=choices message unanswered
   DOCTOR_HAS_CHOICES=0
   if [ ! -e "$OMAMAC_CHOICES_FILE" ]; then
     doctor_report fail "$what" "omamac doesn't know your answers" "Run the one-liner"
@@ -307,8 +328,8 @@ doctor_check_choices() {
     # Load again for the message, "<problem>. Fix: <fix>", split into doctor's why and fix.
     message=$(choices_load "$OMAMAC_CHOICES_FILE" 2>&1) || true
     doctor_report fail "$what" "${message%%. Fix: *}" "${message#*. Fix: }"
-  elif [ -n "$(choices_missing)" ]; then
-    doctor_report fail "$what" "some questions have no answer yet" "$(doctor_unanswered_fix)"
+  elif unanswered=$(choices_missing) && [ -n "$unanswered" ]; then
+    doctor_report fail "$what" "some questions have no answer yet" "$(doctor_unanswered_fix "$unanswered")"
   else
     DOCTOR_HAS_CHOICES=1
     doctor_report ok "$what"
@@ -377,35 +398,76 @@ doctor_label() {
   esac
 }
 
+# _doctor_check_languages: check each chosen language via mise, caching each
+# tool's installed version in DOCTOR_MISE_VERSION so doctor_have never runs
+# mise ls a second time. Appends missing language ids to DOCTOR_GONE; returns
+# 1 if mise itself failed.
+_doctor_check_languages() {
+  local id tool status langs=() tools=()
+  read -ra langs <<< "${CHOICES[languages]:-}"
+  for id in "${langs[@]}"; do
+    read -ra tools <<< "${LANGUAGE_TOOLS[$id]}"
+    status=0
+    for tool in "${tools[@]}"; do
+      status=0
+      languages_version "$tool" 2>/dev/null || status=$?
+      if [ "$status" -eq 0 ]; then
+        DOCTOR_MISE_VERSION[$tool]=$REPLY
+      else
+        break
+      fi
+    done
+    case $status in
+      1) DOCTOR_GONE+=("$id") ;;
+      2) DOCTOR_GONE=(); return 1 ;;
+    esac
+  done
+  return 0
+}
+
+# _doctor_check_docker_tools: check colima or docker-desktop parts. Sets
+# DOCTOR_DOCKER_GONE and appends to DOCTOR_GONE if any part is missing;
+# returns 1 if Homebrew can't list.
+_doctor_check_docker_tools() {
+  local out state tools=() formulas=()
+  DOCTOR_DOCKER_GONE=''
+  case ${CHOICES[docker]:-none} in
+    colima)
+      mapfile -t tools < <(docker_formulas colima)
+      out=$(core_where missing "${tools[@]}" 2>/dev/null) || return 1
+      if [ -n "$out" ]; then
+        mapfile -t tools <<< "$out"
+        DOCTOR_DOCKER_GONE=$(clis_join "${tools[@]}")
+        DOCTOR_GONE+=(colima)
+      fi
+      ;;
+    docker-desktop)
+      mapfile -t formulas < <(docker_formulas docker-desktop)
+      state=$(core_cask_state docker-desktop 2>/dev/null) || return 1
+      out=$(core_where missing "${formulas[@]}" 2>/dev/null) || return 1
+      [ "$state" != missing ] || tools+=("Docker Desktop")
+      [ -z "$out" ] || { mapfile -t formulas <<< "$out"; tools+=("${formulas[@]}"); }
+      if [ "${#tools[@]}" -gt 0 ]; then
+        DOCTOR_DOCKER_GONE=$(clis_join "${tools[@]}")
+        DOCTOR_GONE+=(docker-desktop)
+      fi
+      ;;
+  esac
+  return 0
+}
+
 # Sets DOCTOR_GONE to the chosen language and CLI ids that are gone, and
 # colima or docker-desktop when any of its parts is, for doctor_offer.
 doctor_check_chosen() {
-  local what=your_tools id tool status=0 out key why result=0 state formulas=() tools=() langs=() clis=() skipped=() docker_gone=
+  local what=your_tools id tool out key why result=0 clis=() skipped=()
   DOCTOR_GONE=()
+  DOCTOR_DOCKER_GONE=''
   if [ "$DOCTOR_HAS_CHOICES" -ne 1 ]; then
     doctor_report info "$what" "skipped, your saved answers can't be read"
     return 0
   fi
-  read -ra langs <<< "${CHOICES[languages]:-}"
+  _doctor_check_languages || skipped+=(mise)
   mapfile -t clis < <(clis_chosen)
-  # A language is gone when any of its tools is. A missing or failing mise
-  # skips them all; the core check names a missing mise.
-  for id in "${langs[@]}"; do
-    read -ra tools <<< "${LANGUAGE_TOOLS[$id]}"
-    for tool in "${tools[@]}"; do
-      status=0
-      languages_has "$tool" 2>/dev/null || status=$?
-      if [ "$status" -ne 0 ]; then break; fi
-    done
-    case $status in
-      1) DOCTOR_GONE+=("$id") ;;
-      2)
-        DOCTOR_GONE=()
-        skipped+=(mise)
-        break
-        ;;
-    esac
-  done
   if [ "${#clis[@]}" -gt 0 ]; then
     if out=$(clis_where missing "${clis[@]}" 2>/dev/null); then
       [ -z "$out" ] || mapfile -t -O "${#DOCTOR_GONE[@]}" DOCTOR_GONE <<< "$out"
@@ -413,42 +475,16 @@ doctor_check_chosen() {
       skipped+=(Homebrew)
     fi
   fi
-  # colima and Docker Desktop are one entry each, however many of their parts are gone.
-  case ${CHOICES[docker]:-none} in
-    colima)
-      mapfile -t tools < <(docker_formulas colima)
-      if out=$(core_where missing "${tools[@]}" 2>/dev/null); then
-        if [ -n "$out" ]; then
-          mapfile -t tools <<< "$out"
-          docker_gone=$(clis_join "${tools[@]}")
-          DOCTOR_GONE+=(colima)
-        fi
-      elif [[ " ${skipped[*]} " != *" Homebrew "* ]]; then
-        skipped+=(Homebrew)
-      fi
-      ;;
-    docker-desktop)
-      tools=()
-      mapfile -t formulas < <(docker_formulas docker-desktop)
-      if state=$(core_cask_state docker-desktop 2>/dev/null) && out=$(core_where missing "${formulas[@]}" 2>/dev/null); then
-        [ "$state" != missing ] || tools+=("Docker Desktop")
-        [ -z "$out" ] || { mapfile -t formulas <<< "$out"; tools+=("${formulas[@]}"); }
-        if [ "${#tools[@]}" -gt 0 ]; then
-          docker_gone=$(clis_join "${tools[@]}")
-          DOCTOR_GONE+=(docker-desktop)
-        fi
-      elif [[ " ${skipped[*]} " != *" Homebrew "* ]]; then
-        skipped+=(Homebrew)
-      fi
-      ;;
-  esac
+  if ! _doctor_check_docker_tools; then
+    [[ " ${skipped[*]} " == *" Homebrew "* ]] || skipped+=(Homebrew)
+  fi
   for tool in "${skipped[@]}"; do
     doctor_report info "$what" "skipped, $tool can't list what's installed"
   done
   for id in "${DOCTOR_GONE[@]}"; do
     key=$(doctor_key "$id") tool=Homebrew why=it
     [ "$key" != languages ] || tool=mise
-    [ "$key" != docker ] || why=$docker_gone
+    [ "$key" != docker ] || why=$DOCTOR_DOCKER_GONE
     doctor_report fail "$(question_label "$key" "$id")" "you chose it, but $tool no longer has $why" \
       "omamac update puts it back; omamac uninstall $id drops it" || result=1
   done
@@ -627,44 +663,72 @@ doctor_lookups_wait() {
     DOCTOR_LOOKUP_OK[$source]=1
     while IFS=$'\t' read -r name current latest; do
       [ -n "$name" ] && [ -n "$latest" ] || continue
-      latest=$(doctor_version "$latest") current=$(doctor_version "$current")
+      _doctor_version "$latest"; latest=$REPLY
+      _doctor_version "$current"; current=$REPLY
       [ "$latest" = "$current" ] || DOCTOR_NEWER[$source:${name##*/}]=$latest
     done <<< "$out"
   done
   rm -rf "$dir"
 }
 
-# doctor_version <version>: as shown. Homebrew's ",<build>" (casks) and
-# "_<revision>" (formulas) are left out.
-doctor_version() {
+# _doctor_version <version>: sets REPLY to the display version. Homebrew's
+# ",<build>" (casks) and "_<revision>" (formulas) are left out.
+_doctor_version() {
   local v=${1%%,*}
   [[ ! $v =~ ^(.+)_[0-9]+$ ]] || v=${BASH_REMATCH[1]}
-  echo "$v"
+  REPLY=$v
+}
+
+# doctor_version <version>: prints the display version.
+doctor_version() {
+  _doctor_version "$1"
+  printf '%s\n' "$REPLY"
+}
+
+# _doctor_brew_versions_load: populate DOCTOR_BREW_VERSION in the parent shell,
+# querying Homebrew formulas (and casks if not already populated by
+# _doctor_load_snapshots) at most once per run.
+_doctor_brew_versions_load() {
+  local name versions
+  if [ "$DOCTOR_BREW_FORMULAS_LISTED" -eq 0 ]; then
+    DOCTOR_BREW_FORMULAS_LISTED=1
+    while read -r name versions; do
+      [ -z "$name" ] || DOCTOR_BREW_VERSION[$name]=${versions##* }
+    done < <("$OMAMAC_BREW_PREFIX/bin/brew" list --formula --versions 2>/dev/null)
+  fi
+  if [ "$DOCTOR_BREW_CASKS_LISTED" -eq 0 ]; then
+    DOCTOR_BREW_CASKS_LISTED=1
+    while read -r name versions; do
+      [ -z "$name" ] || DOCTOR_BREW_VERSION[$name]=${versions##* }
+    done < <("$OMAMAC_BREW_PREFIX/bin/brew" list --cask --versions 2>/dev/null)
+  fi
+}
+
+# _doctor_brew_version <name>: sets REPLY to the installed Homebrew version
+# (no subshell; caches in the parent shell).
+_doctor_brew_version() {
+  local name=${1##*/}
+  _doctor_brew_versions_load
+  REPLY=''
+  [ -z "${DOCTOR_BREW_VERSION[$name]:-}" ] || _doctor_version "${DOCTOR_BREW_VERSION[$name]}"
 }
 
 # doctor_brew_version <name>: the version Homebrew has of a formula (any tap)
-# or cask; empty when it can't say. One brew list each per run.
+# or cask; empty when it can't say.
 doctor_brew_version() {
-  local name versions
-  if [ "$DOCTOR_BREW_LISTED" -eq 0 ]; then
-    DOCTOR_BREW_LISTED=1
-    while read -r name versions; do
-      [ -z "$name" ] || DOCTOR_BREW_VERSION[$name]=${versions##* }
-    done < <("$OMAMAC_BREW_PREFIX/bin/brew" list --formula --versions 2>/dev/null
-      "$OMAMAC_BREW_PREFIX/bin/brew" list --cask --versions 2>/dev/null)
-  fi
-  name=${1##*/}
-  [ -z "${DOCTOR_BREW_VERSION[$name]:-}" ] || doctor_version "${DOCTOR_BREW_VERSION[$name]}"
+  _doctor_brew_version "$1"
+  [ -z "$REPLY" ] || printf '%s\n' "$REPLY"
 }
 
 # doctor_mise_version <tool>: the newest version mise has installed; empty
-# when it can't say.
+# when it can't say. Reuses DOCTOR_MISE_VERSION captured during doctor_check_chosen.
 doctor_mise_version() {
-  local line version=''
-  while read -r _ line _; do
-    [ -z "$line" ] || version=$line
-  done < <(languages_mise ls --installed --no-header "$1" 2>/dev/null)
-  echo "$version"
+  if [ -n "${DOCTOR_MISE_VERSION[$1]+set}" ]; then
+    printf '%s\n' "${DOCTOR_MISE_VERSION[$1]}"
+    return 0
+  fi
+  languages_version "$1" 2>/dev/null || true
+  printf '%s\n' "$REPLY"
 }
 
 # doctor_app_version <bundle>: the version the app itself reports, from its
@@ -692,7 +756,7 @@ doctor_gone() { [[ " ${DOCTOR_GONE[*]} " == *" $1 "* ]]; }
 # doctor_have: DOCTOR_HAVE, by kind: Languages (mise), Cloud CLIs, Coding
 # agents and Docker (Homebrew), then Apps in the catalog's order.
 doctor_have() {
-  local id key tool name ids=() tools=()
+  local id key tool name ver ids=() tools=()
   doctor_lookups_wait
   if [ "$DOCTOR_LIST_TOOLS" -eq 1 ]; then
     read -ra ids <<< "${CHOICES[languages]:-}"
@@ -701,34 +765,40 @@ doctor_have() {
       # A language's version is its last tool's: Elixir's, not Erlang's.
       read -ra tools <<< "${LANGUAGE_TOOLS[$id]}"
       tool=${tools[${#tools[@]} - 1]}
-      doctor_have_row "${QUESTION_TITLE[languages]}" "$(question_label languages "$id")" \
-        "$(doctor_mise_version "$tool")" mise "$tool"
+      if [ -n "${DOCTOR_MISE_VERSION[$tool]+set}" ]; then
+        ver=${DOCTOR_MISE_VERSION[$tool]}
+      else
+        languages_version "$tool" 2>/dev/null || true
+        ver=$REPLY
+      fi
+      doctor_have_row "${QUESTION_TITLE[languages]}" "${QUESTION_LABEL[languages:$id]}" "$ver" mise "$tool"
     done
     for key in "${CLI_KEYS[@]}"; do
       read -ra ids <<< "${CHOICES[$key]:-}"
       for id in "${ids[@]}"; do
         ! doctor_gone "$id" || continue
         name=${CLI_FORMULA[$id]:-${CLI_CASK[$id]:-}}
-        doctor_have_row "${QUESTION_TITLE[$key]}" "$(question_label "$key" "$id")" \
-          "$(doctor_brew_version "$name")" brew "$name"
+        _doctor_brew_version "$name"
+        doctor_have_row "${QUESTION_TITLE[$key]}" "${QUESTION_LABEL[$key:$id]}" "$REPLY" brew "$name"
       done
     done
     id=${CHOICES[docker]:-none}
     if [ "$id" != none ] && ! doctor_gone "$id"; then
       # Docker Desktop is an app, and updates itself.
       if [ "$id" = docker-desktop ]; then
-        doctor_have_row "${QUESTION_TITLE[docker]}" "$(question_label docker "$id")" \
+        doctor_have_row "${QUESTION_TITLE[docker]}" "${QUESTION_LABEL[docker:$id]}" \
           "$(doctor_app_version "${CASK_APP[docker-desktop]}")"
       fi
       while IFS= read -r name; do
-        doctor_have_row "${QUESTION_TITLE[docker]}" "$name" "$(doctor_brew_version "$name")" brew "$name"
+        _doctor_brew_version "$name"
+        doctor_have_row "${QUESTION_TITLE[docker]}" "$name" "$REPLY" brew "$name"
       done < <(docker_formulas "$id")
     fi
   fi
   if [ "$DOCTOR_LIST_APPS" -eq 1 ]; then
     while IFS= read -r id; do
       ! doctor_gone "$id" || continue
-      doctor_have_row Apps "$(apps_label "$id")" "$(doctor_app_version "${APP_BUNDLE[$id]}")"
+      doctor_have_row Apps "${APP_LABEL[$id]}" "$(doctor_app_version "${APP_BUNDLE[$id]}")"
     done < <(apps_chosen)
   fi
 }
@@ -829,12 +899,24 @@ doctor_see() {
   REPLY=${REPLY/#"$HOME"/\~}
 }
 
-# _doctor_split <row>: DOCTOR_R_AREA, _KIND, _NAME (the check's name, or the
-# pick's own), _WHY and _FIX of a row.
+# _doctor_split <row>: DOCTOR_R_KIND, _ID, _NAME (the check's name, or the
+# pick's own), _ABOUT, _WHY and _FIX of a row.
 _doctor_split() {
-  IFS=$'\x1f' read -r DOCTOR_R_AREA DOCTOR_R_KIND DOCTOR_R_ID DOCTOR_R_WHY DOCTOR_R_FIX <<< "$1"
+  IFS=$'\x1f' read -r _ DOCTOR_R_KIND DOCTOR_R_ID DOCTOR_R_WHY DOCTOR_R_FIX <<< "$1"
   DOCTOR_R_ABOUT=${DOCTOR_ABOUT[$DOCTOR_R_ID]:-}
   DOCTOR_R_NAME=${DOCTOR_NAME[$DOCTOR_R_ID]:-$DOCTOR_R_ID}
+}
+
+# _doctor_plural <count> <singular>: sets REPLY to "<count> <word>[s]".
+_doctor_plural() {
+  if [ "$1" -eq 1 ]; then REPLY="$1 $2"; else REPLY="$1 ${2}s"; fi
+}
+
+# _doctor_theme_title: succeeds with REPLY set to the chosen theme's display
+# name once the saved answers are readable.
+_doctor_theme_title() {
+  [ "${DOCTOR_HAS_CHOICES:-0}" -eq 1 ] && [ -n "${CHOICES[theme]:-}" ] || return 1
+  _question_label theme "${CHOICES[theme]}"
 }
 
 # doctor_area_detail <area>: REPLY is what an area with no problem says:
@@ -843,10 +925,7 @@ _doctor_split() {
 doctor_area_detail() {
   local row
   REPLY=working
-  if [ "$1" = theme ] && [ "${DOCTOR_HAS_CHOICES:-0}" -eq 1 ] && [ -n "${CHOICES[theme]:-}" ]; then
-    REPLY=$(question_label theme "${CHOICES[theme]}")
-    return 0
-  fi
+  if [ "$1" = theme ] && _doctor_theme_title; then return 0; fi
   for row in "${DOCTOR_ROWS[@]}"; do [ "${row%%$'\x1f'*}" != "$1" ] || return 0; done
   REPLY='nothing picked'
 }
@@ -890,20 +969,19 @@ _doctor_marked() {
 # what it says (doctor_area_detail), or ✗ and how many problems; under it,
 # each problem with its fix, and each note.
 doctor_draw_short() {
-  local area row s
+  local area row
   for area in "${DOCTOR_AREAS[@]}"; do
     doctor_area_problems "$area"
     if [ "$REPLY" -gt 0 ]; then
-      s=s
-      [ "$REPLY" -ne 1 ] || s=''
-      ui_row fail "${DOCTOR_AREA_TITLE[$area]}" "$REPLY problem$s"
+      _doctor_plural "$REPLY" problem
+      ui_row fail "${DOCTOR_AREA_TITLE[$area]}" "$REPLY"
     else
       doctor_area_detail "$area"
       ui_row ok "${DOCTOR_AREA_TITLE[$area]}" "$REPLY"
     fi
     for row in "${DOCTOR_ROWS[@]}"; do
+      [[ $row == "$area"$'\x1f'* ]] || continue
       _doctor_split "$row"
-      [ "$DOCTOR_R_AREA" = "$area" ] || continue
       case $DOCTOR_R_KIND in
         fail)
           _doctor_marked 4 fail "$UI_RED" "$DOCTOR_R_NAME — $DOCTOR_R_WHY"
@@ -921,15 +999,14 @@ doctor_draw_short() {
 doctor_draw_all() {
   local area row
   for area in "${DOCTOR_AREAS[@]}"; do
-    if [ "$area" = theme ] && [ "${DOCTOR_HAS_CHOICES:-0}" -eq 1 ] && [ -n "${CHOICES[theme]:-}" ]; then
-      doctor_area_detail theme
+    if [ "$area" = theme ] && _doctor_theme_title; then
       ui_heading Theme "$REPLY"
     else
       ui_heading "${DOCTOR_AREA_TITLE[$area]}"
     fi
     for row in "${DOCTOR_ROWS[@]}"; do
+      [[ $row == "$area"$'\x1f'* ]] || continue
       _doctor_split "$row"
-      [ "$DOCTOR_R_AREA" = "$area" ] || continue
       _doctor_marked 2 "$DOCTOR_R_KIND" '' "$DOCTOR_R_NAME"
       case $DOCTOR_R_KIND in
         ok) _doctor_lines 4 "$UI_DIM" "$DOCTOR_R_ABOUT" ;;
@@ -975,35 +1052,31 @@ doctor_draw() {
 # <fix>", "ℹ <name> — <note>", each with "    See: <where>" under it. Then
 # Your tools and apps (and, with --all, where the docs say how).
 doctor_print() {
-  local area row s line
+  local area row pad line
+  pad='  '
+  [ "$DOCTOR_ALL" -eq 0 ] || pad=''
   for area in "${DOCTOR_AREAS[@]}"; do
     if [ "$DOCTOR_ALL" -eq 1 ]; then
       line=${DOCTOR_AREA_TITLE[$area]}
-      if [ "$area" = theme ] && [ "${DOCTOR_HAS_CHOICES:-0}" -eq 1 ] && [ -n "${CHOICES[theme]:-}" ]; then
-        doctor_area_detail theme
-        line+=" · $REPLY"
-      fi
+      if [ "$area" = theme ] && _doctor_theme_title; then line+=" · $REPLY"; fi
       printf '%s\n' "$line"
     else
       doctor_area_problems "$area"
       if [ "$REPLY" -gt 0 ]; then
-        s=s
-        [ "$REPLY" -ne 1 ] || s=''
-        printf '✗ %s — %s problem%s\n' "${DOCTOR_AREA_TITLE[$area]}" "$REPLY" "$s"
+        _doctor_plural "$REPLY" problem
+        printf '✗ %s — %s\n' "${DOCTOR_AREA_TITLE[$area]}" "$REPLY"
       else
         doctor_area_detail "$area"
         printf '✓ %s — %s\n' "${DOCTOR_AREA_TITLE[$area]}" "$REPLY"
       fi
     fi
     for row in "${DOCTOR_ROWS[@]}"; do
+      [[ $row == "$area"$'\x1f'* ]] || continue
       _doctor_split "$row"
-      [ "$DOCTOR_R_AREA" = "$area" ] || continue
-      s='  '
-      [ "$DOCTOR_ALL" -eq 0 ] || s=''
       case $DOCTOR_R_KIND in
         ok) [ "$DOCTOR_ALL" -eq 0 ] || printf '✓ %s — %s\n' "$DOCTOR_R_NAME" "$DOCTOR_R_ABOUT" ;;
-        fail) printf '%s✗ %s — %s. Fix: %s\n' "$s" "$DOCTOR_R_NAME" "$DOCTOR_R_WHY" "$DOCTOR_R_FIX" ;;
-        *) printf '%sℹ %s — %s\n' "$s" "$DOCTOR_R_NAME" "$DOCTOR_R_WHY" ;;
+        fail) printf '%s✗ %s — %s. Fix: %s\n' "$pad" "$DOCTOR_R_NAME" "$DOCTOR_R_WHY" "$DOCTOR_R_FIX" ;;
+        *) printf '%sℹ %s — %s\n' "$pad" "$DOCTOR_R_NAME" "$DOCTOR_R_WHY" ;;
       esac
       [ "$DOCTOR_ALL" -eq 1 ] || continue
       doctor_see "$DOCTOR_R_ID" "$DOCTOR_R_KIND"
@@ -1023,10 +1096,20 @@ doctor_reinstall_failed() {
 
 # doctor_run [--all]: every check, then the report; returns 1 if any is a ✗.
 doctor_run() {
-  local status=0
+  local status=0 choices_rc=0 choices_rows=() saved_rows=()
   [ "${1:-}" != --all ] || DOCTOR_ALL=1
   DOCTOR_AREA=omamac
   doctor_check_homebrew || status=1
+  # Read saved answers early so brew/mise outdated lookups start at once and
+  # overlap every local check; emit the choices row in its original slot below.
+  saved_rows=("${DOCTOR_ROWS[@]}")
+  DOCTOR_ROWS=()
+  doctor_check_choices || choices_rc=$?
+  choices_rows=("${DOCTOR_ROWS[@]}")
+  DOCTOR_ROWS=("${saved_rows[@]}")
+  [ "$DOCTOR_HAS_CHOICES" -ne 1 ] || doctor_lookups_start
+  # Capture Homebrew's installed formulas and casks once for all checks below.
+  _doctor_load_snapshots
   doctor_check_bash || status=1
   doctor_check_gum || status=1
   doctor_check_checkout || status=1
@@ -1047,8 +1130,8 @@ doctor_run() {
   DOCTOR_AREA=terminal
   doctor_check_herdr || status=1
   DOCTOR_AREA=omamac
-  doctor_check_choices || status=1
-  [ "$DOCTOR_HAS_CHOICES" -ne 1 ] || doctor_lookups_start
+  DOCTOR_ROWS+=("${choices_rows[@]}")
+  [ "$choices_rc" -eq 0 ] || status=1
   doctor_check_mise_dropin || status=1
   doctor_check_chosen || status=1
   doctor_check_apps || status=1
@@ -1060,6 +1143,9 @@ doctor_run() {
   # Never a ✗: a lookup that fails only leaves its column out.
   [ "$DOCTOR_HAS_CHOICES" -ne 1 ] || doctor_have || true
   if ui_term; then doctor_draw; else doctor_print; fi
+  # Drop read-only snapshots before interactive reinstall offers may mutate Homebrew.
+  core_formula_snapshot_clear
+  core_cask_cache_clear
   doctor_offer
   doctor_offer_neovim || status=1
   return "$status"

@@ -33,27 +33,35 @@ languages_render() {
 }
 
 languages_write_dropin() {
-  local dir tmp
-  dir=$(dirname "$OMAMAC_MISE_DROPIN")
+  local dir=${OMAMAC_MISE_DROPIN%/*} tmp
   mkdir -p "$dir"
   tmp=$(mktemp "$dir/omamac.toml.XXXXXX")
   languages_render > "$tmp"
-  apply_put "$tmp" "$OMAMAC_MISE_DROPIN"
+  util_put "$tmp" "$OMAMAC_MISE_DROPIN"
+}
+
+# languages_version <tool>: 0 if mise has a version installed (setting REPLY to
+# the newest installed version), 1 if not, 2 if mise failed.
+# mise's warnings go to the log, not between the spinners. doctor has no log.
+languages_version() {
+  local out line ver=''
+  REPLY=''
+  out=$(languages_mise ls --installed --no-header "$1" 2>> "${OMAMAC_LOG:-/dev/null}") || return 2
+  [ -n "$out" ] || return 1
+  while read -r _ line _; do
+    [ -z "$line" ] || ver=$line
+  done <<< "$out"
+  REPLY=$ver
 }
 
 # languages_has <tool>: 0 if mise has a version installed, 1 if not, 2 if mise failed.
-# mise's warnings go to the log, not between the spinners. doctor has no log.
-languages_has() {
-  local out
-  out=$(languages_mise ls --installed --no-header "$1" 2>> "${OMAMAC_LOG:-/dev/null}") || return 2
-  [ -n "$out" ]
-}
+languages_has() { languages_version "$1"; }
 
 # languages_install [<id>…]: the given languages, or the chosen ones. Only the
 # tools mise lacks are installed, so a re-run never fetches a newer "latest";
 # upgrading is omamac update's job.
 languages_install() {
-  local ids=("$@") id tool tools=() missing=() labels=() names status lacking
+  local ids=("$@") id tool tools=() missing=() labels=() status lacking
   [ "$#" -gt 0 ] || read -ra ids <<< "${CHOICES[languages]:-}"
   [ "${#ids[@]}" -gt 0 ] || return 0
   for id in "${ids[@]}"; do
@@ -65,11 +73,10 @@ languages_install() {
       [ "$status" -ne 2 ] || return 2
       [ "$status" -eq 0 ] || { missing+=("$tool"); lacking=1; }
     done
-    [ -z "$lacking" ] || labels+=("$(question_label languages "$id")")
+    [ -z "$lacking" ] || labels+=("${QUESTION_LABEL[languages:$id]}")
   done
   if [ "${#missing[@]}" -gt 0 ]; then
-    names=$(IFS=,; echo "${labels[*]}")
-    (cd "$HOME" && ui_run "Installing ${names//,/, }" "$OMAMAC_BREW_PREFIX/bin/mise" install "${missing[@]}") || return
+    (cd "$HOME" && ui_run "Installing $(util_join "${labels[@]}")" "$OMAMAC_BREW_PREFIX/bin/mise" install "${missing[@]}") || return
   fi
   if [[ " ${ids[*]} " == *" ruby "* ]]; then languages_rails || return; fi
   ui_ok "Languages are installed"

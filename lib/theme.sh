@@ -18,10 +18,10 @@ theme_put() {
   local dest=$1 tmp
   shift
   OMAMAC_STEP="writing $dest"
-  mkdir -p "$(dirname "$dest")"
+  mkdir -p "${dest%/*}"
   tmp=$(mktemp "$dest.XXXXXX")
   "$@" "$tmp" || { rm -f "$tmp"; return 1; }
-  apply_put "$tmp" "$dest"
+  util_put "$tmp" "$dest"
 }
 
 # theme_starship_user_config / theme_btop_user_config: starship or btop reads the
@@ -37,19 +37,37 @@ theme_btop_user_config() {
 # theme_btop_conf <id> <out>
 theme_btop_conf() { printf 'color_theme = "%s"\n' "$1" > "$2"; }
 
+# _theme_reaches_neovim: 0 when omamac's theme reaches neovim.
+_theme_reaches_neovim() {
+  [ -e "$OMAMAC_NVIM_MARKER" ] || { [ ! -e "$OMAMAC_NVIM_DIR" ] && [ ! -L "$OMAMAC_NVIM_DIR" ]; }
+}
+
+# _theme_now_tools <out_array>: tools that pick up a theme change immediately.
+_theme_now_tools() {
+  local -n _out=$1
+  _out=(Ghostty)
+  herdr_user_config || _out+=(herdr)
+  theme_btop_user_config || _out+=(btop)
+  theme_starship_user_config || _out+=("the prompt")
+  if [ -x "$(vscode_code)" ] && ! vscode_user_theme; then _out+=("VS Code"); fi
+}
+
 # theme_reaches: what the theme reaches, joined with commas and "and": every
 # tool whose own config the user didn't keep instead. VS Code counts once it is
 # installed; on a first run it is said later, by its own step.
 theme_reaches() {
-  local to=(Ghostty) last
-  herdr_user_config || to+=(herdr)
-  theme_btop_user_config || to+=(btop)
-  theme_starship_user_config || to+=("the prompt")
-  [ -e "$OMAMAC_NVIM_MARKER" ] || { [ ! -e "$OMAMAC_NVIM_DIR" ] && [ ! -L "$OMAMAC_NVIM_DIR" ]; } && to+=(neovim)
-  if [ -x "$(vscode_code)" ] && ! vscode_user_theme; then to+=("VS Code"); fi
-  last=${to[-1]}
-  unset 'to[-1]'
-  if [ "${#to[@]}" -eq 0 ]; then echo "$last"; else echo "$(clis_join "${to[@]}") and $last"; fi
+  local to=()
+  _theme_now_tools to
+  if _theme_reaches_neovim; then
+    # Keep neovim before VS Code to preserve the existing sentence order.
+    if [ "${to[-1]}" = "VS Code" ]; then
+      to[-1]=neovim
+      to+=("VS Code")
+    else
+      to+=(neovim)
+    fi
+  fi
+  util_join_and "${to[@]}"
 }
 
 # theme_now / theme_next: the same tools as theme_reaches, split by when they
@@ -57,15 +75,12 @@ theme_reaches() {
 # its file again on a signal or by itself (Ghostty, herdr, btop, the prompt,
 # VS Code). Next open: neovim. Empty when the theme reaches none of them.
 theme_now() {
-  local to=(Ghostty)
-  herdr_user_config || to+=(herdr)
-  theme_btop_user_config || to+=(btop)
-  theme_starship_user_config || to+=("the prompt")
-  if [ -x "$(vscode_code)" ] && ! vscode_user_theme; then to+=("VS Code"); fi
-  clis_join "${to[@]}"
+  local to=()
+  _theme_now_tools to
+  util_join "${to[@]}"
 }
 theme_next() {
-  if [ -e "$OMAMAC_NVIM_MARKER" ] || { [ ! -e "$OMAMAC_NVIM_DIR" ] && [ ! -L "$OMAMAC_NVIM_DIR" ]; }; then echo neovim; fi
+  ! _theme_reaches_neovim || echo neovim
 }
 
 # theme_apply: the six theme files, from CHOICES[theme].
@@ -98,13 +113,15 @@ theme_apply() {
   ui_ok "Theme: $(question_label theme "$id"), in $(theme_reaches)"
 }
 
-# theme_signal <name>: send SIGUSR2 (reload your config) to every process whose
-# program is called <name>. Not pkill: on macOS 27, pgrep and pkill don't see
-# Ghostty or herdr, though ps does, so `pkill -x ghostty` signalled nothing.
+# theme_signal <name>…: send SIGUSR2 (reload your config) to every process whose
+# program is called one of <name>…. One ps pass for all names. Not pkill: on
+# macOS 27, pgrep and pkill don't see Ghostty or herdr, though ps does.
 theme_signal() {
-  local pid comm
+  local pid comm name
+  local -A want=()
+  for name in "$@"; do want[$name]=1; done
   while read -r pid comm; do
-    [ "${comm##*/}" != "$1" ] || kill -USR2 "$pid" >> "$OMAMAC_LOG" 2>&1 || true
+    [ -z "${want[${comm##*/}]:-}" ] || kill -USR2 "$pid" >> "$OMAMAC_LOG" 2>&1 || true
   done < <(ps -axo pid=,comm= 2>> "$OMAMAC_LOG")
 }
 
@@ -112,9 +129,8 @@ theme_signal() {
 # it isn't running, so a failure is ignored; any output goes to the log.
 theme_reload() {
   OMAMAC_STEP="reloading what is running"
-  theme_signal ghostty
+  theme_signal ghostty btop
   herdr server reload-config >> "$OMAMAC_LOG" 2>&1 || true
-  theme_signal btop
 }
 
 # theme_run [<id>]: CHOICES is loaded. Save the theme first, then always apply it,
@@ -128,7 +144,7 @@ theme_run() {
     ask_choose "Which theme?" "${options[@]}"
     id=$ASK_PICKED
   elif ! question_has theme "$id"; then
-    ui_fail "omamac doesn't know the theme '$id'. It knows: $(question_values theme | paste -sd' ' -)."
+    ui_fail "omamac doesn't know the theme '$id'. It knows: ${QUESTION_VALUES[theme]}."
     exit 2
   fi
   log_start

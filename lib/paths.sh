@@ -52,3 +52,6 @@ OMAMAC_VSCODE_EXTENSIONS=$HOME/.vscode/extensions
 OMAMAC_VSCODE_SETTINGS="$HOME/Library/Application Support/Code/User/settings.json"
 # Makes changed keyboard shortcuts take effect without a logout (lib/settings.sh).
 OMAMAC_ACTIVATE_SETTINGS=${OMAMAC_TEST_ACTIVATE_SETTINGS:-/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings}
+
+# shellcheck source=lib/util.sh
+source "${BASH_SOURCE[0]%/*}/util.sh"

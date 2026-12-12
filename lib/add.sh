@@ -81,7 +81,7 @@ add_targets() {
     fi
   done
   # Asked in the table's order, each once.
-  mapfile -t keys < <(printf '%s\n' "${ADD_ASK[@]}")
+  keys=(${ADD_ASK[@]+"${ADD_ASK[@]}"})
   ADD_ASK=()
   for key in "${ADD_KEYS[@]}"; do
     [[ " ${keys[*]} " != *" $key "* ]] || ADD_ASK+=("$key")
@@ -213,29 +213,20 @@ add_sheet() {
 # a green Done box, each new language's commands in it, then a sheet of the
 # permissions the new apps ask for.
 add_done() {
-  local joined v line rows=() perms=() allow=() langs=()
+  local v rows=() perms=() langs=()
   if [ "${#names[@]}" -gt 0 ]; then
-    printf -v joined '%s, ' "${names[@]}"
-    rows+=("Installed"$'\t'"${joined%, }")
+    rows+=("Installed"$'\t'"$(util_join "${names[@]}")")
   fi
   [ "${#apps[@]}" -eq 0 ] || rows+=("First open"$'\t'"macOS asks you to confirm each app; click Open.")
   [ "${#DOCKER_NOTES[@]}" -eq 0 ] || rows+=("Docker"$'\t'"${DOCKER_NOTES[*]}")
   read -ra langs <<< "${picks[languages]:-}"
-  for v in ${langs[@]+"${langs[@]}"}; do rows+=("$(question_label languages "$v")"$'\t'"${LANGUAGE_COMMANDS[$v]}"); done
+  for v in ${langs[@]+"${langs[@]}"}; do rows+=("${QUESTION_LABEL[languages:$v]}"$'\t'"${LANGUAGE_COMMANDS[$v]}"); done
   # mise sets the PATH before each prompt, so a shell already open needs no restart.
   [ "${#langs[@]}" -eq 0 ] || rows+=("Shells"$'\t'"they work in every shell; one already open needs one Enter first.")
   rows+=("Log"$'\t'"${OMAMAC_LOG/#"$HOME"/\~}")
   ui_titled ok Done "${rows[@]}"
-  [ "${#apps[@]}" -gt 0 ] || return 0
-  mapfile -t allow < <(apps_allow "${apps[@]}")
-  [ "${#allow[@]}" -gt 0 ] || return 0
-  # "Zoom: allow Camera and Microphone, …" becomes Zoom and "Camera and Microphone, …".
-  for line in "${allow[@]}"; do
-    v=${line#*: }
-    v=${v#allow }
-    perms+=("${line%%: *}"$'\t'"${v^}")
-  done
-  ui_sheet $'App\tAllow, the first time it asks' "${perms[@]}"
+  apps_allow_rows perms ${apps[@]+"${apps[@]}"}
+  [ "${#perms[@]}" -eq 0 ] || ui_sheet $'App\tAllow, the first time it asks' "${perms[@]}"
 }
 
 # add_run [<section or id>…]: CHOICES is loaded (bin/omamac did that). Ask
@@ -332,10 +323,9 @@ add_run() {
     choices_add "$key" "${had[@]}"
     [[ $key != apps_* ]] || apps+=("${had[@]}")
     labels=()
-    for v in "${had[@]}"; do labels+=("$(question_label "$key" "$v")"); done
+    for v in "${had[@]}"; do labels+=("${QUESTION_LABEL[$key:$v]}"); done
     names+=("${labels[@]}")
-    printf -v joined '%s, ' "${labels[@]}"
-    lines+=("${QUESTION_TITLE[$key]}: ${joined%, }")
+    lines+=("${QUESTION_TITLE[$key]}: $(util_join "${labels[@]}")")
   done
   if [ "${#lines[@]}" -eq 0 ]; then
     add_save_unanswered
@@ -360,8 +350,7 @@ add_run() {
   if ui_term; then add_done; return; fi
   lines=()
   if [ "${#names[@]}" -gt 0 ]; then
-    printf -v joined '%s, ' "${names[@]}"
-    lines=("Installed: ${joined%, }")
+    lines=("Installed: $(util_join "${names[@]}")")
   fi
   if [ "${#apps[@]}" -gt 0 ]; then
     lines+=("The first time you open each app, macOS asks you to confirm; click Open.")

@@ -87,26 +87,31 @@ update_choices() {
 
 # update_upgrade: upgrade, by name, the installed formulas omamac installs:
 # the core, bash, gum and the chosen cloud CLIs and coding agents (full names).
+# Queries Homebrew's formula list once (full names cover both core/Docker short
+# names and tapped CLI full names).
 update_upgrade() {
   local list out pinned_list installed=() pinned=() kept=() name ids=() chosen=() title='Upgrading your tools'
-  local -A is_pinned=()
+  local -A have_short=() have_full=() is_pinned=()
   OMAMAC_STEP='upgrading your tools'
-  list=$(core_where installed "${CORE_FORMULAS[@]}" bash gum)
-  [ -z "$list" ] || mapfile -t installed <<< "$list"
+  list=$("$OMAMAC_BREW_PREFIX/bin/brew" list --formula --full-name -1) || return
+  while IFS= read -r name; do
+    [ -z "$name" ] || { have_full[$name]=1; have_short[${name##*/}]=1; }
+  done <<< "$list"
+  for name in "${CORE_FORMULAS[@]}" bash gum; do
+    [ -z "${have_short[$name]:-}" ] || installed+=("$name")
+  done
   mapfile -t ids < <(clis_chosen)
-  if [ "${#ids[@]}" -gt 0 ]; then
-    list=$(clis_where installed "${ids[@]}")
-    [ -z "$list" ] || mapfile -t chosen <<< "$list"
-    for name in "${chosen[@]}"; do
-      [ -z "${CLI_FORMULA[$name]:-}" ] || installed+=("${CLI_FORMULA[$name]}")
-    done
-  fi
+  for name in "${ids[@]}"; do
+    [ -n "${CLI_FORMULA[$name]:-}" ] || continue
+    [ -z "${have_full[${CLI_FORMULA[$name]}]:-}" ] || installed+=("${CLI_FORMULA[$name]}")
+  done
   # Only the answer's own Docker formulas: with none, a user's own docker is theirs.
   list=$(docker_formulas "${CHOICES[docker]:-none}")
   if [ -n "$list" ]; then
     mapfile -t chosen <<< "$list"
-    list=$(core_where installed "${chosen[@]}")
-    [ -z "$list" ] || { mapfile -t chosen <<< "$list"; installed+=("${chosen[@]}"); }
+    for name in "${chosen[@]}"; do
+      [ -z "${have_short[$name]:-}" ] || installed+=("$name")
+    done
   fi
   # brew upgrade fails when a named formula is pinned, so leave those out.
   # brew list --pinned prints short names, so compare the last / part.
@@ -146,6 +151,7 @@ update_upgrade_casks() {
     [ -z "${CLI_CASK[$id]:-}" ] || casks+=("$id")
   done
   [ "${#casks[@]}" -gt 0 ] || return 0
+  core_casks_load || return
   list=$(clis_where installed "${casks[@]}") || return
   [ -n "$list" ] || return 0
   mapfile -t casks <<< "$list"
@@ -169,7 +175,7 @@ update_upgrade_casks() {
 # call, so Homebrew asks once. Every upgrade runs in the open: it runs the old
 # version's uninstall steps, which ask for the password for some casks (Discord, Dropbox).
 update_upgrade_apps() {
-  local id cask state out label app status
+  local id cask out label app status
   local order=(ghostty) casks=() outdated=() pids=() pcasks=()
   local -A label_of=() password_of=() id_of=()
   OMAMAC_STEP='upgrading your apps'
@@ -187,8 +193,8 @@ update_upgrade_apps() {
     password_of[${APP_CASK[$id]}]=${APP_PASSWORD[$id]}
   done < <(apps_chosen)
   for cask in "${order[@]}"; do
-    state=$(core_cask_state "$cask") || return
-    [ "$state" != brew ] || casks+=("$cask")
+    _core_cask_state "$cask" || return
+    [ "$REPLY" != brew ] || casks+=("$cask")
   done
   [ "${#casks[@]}" -gt 0 ] || return 0
   # No --greedy: apps update themselves, and --greedy would compare only

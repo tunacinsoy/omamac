@@ -41,32 +41,42 @@ docker_link_state() {
   fi
 }
 
-# docker_service_registered: 0 when colima's Homebrew service is registered,
-# 1 when it isn't, 2 when Homebrew can't say (prints why). jq from PATH:
-# macOS 27 has /usr/bin/jq, and the core tools add Homebrew's.
-docker_service_registered() {
-  local out registered
-  out=$("$OMAMAC_BREW_PREFIX/bin/brew" services info colima --json) &&
-    registered=$(jq -r '.[0].registered' <<< "$out") || registered=''
-  case $registered in
-    true) return 0 ;;
-    false) return 1 ;;
-  esac
+# docker_service_info: query colima's Homebrew service once and set
+# DOCKER_SVC_REGISTERED (true|false) and DOCKER_SVC_STATUS. Returns 0 when
+# Homebrew gave a valid registered boolean, 2 otherwise (printing why).
+# jq from PATH: macOS 27 has /usr/bin/jq, and the core tools add Homebrew's.
+docker_service_info() {
+  local out parsed
+  DOCKER_SVC_REGISTERED='' DOCKER_SVC_STATUS=''
+  if out=$("$OMAMAC_BREW_PREFIX/bin/brew" services info colima --json) &&
+    parsed=$(jq -r '.[0] | "\(.registered)\t\(.status // "")"' <<< "$out"); then
+    IFS=$'\t' read -r DOCKER_SVC_REGISTERED DOCKER_SVC_STATUS <<< "$parsed"
+    case $DOCKER_SVC_REGISTERED in
+      true | false) return 0 ;;
+    esac
+  fi
   echo "Homebrew can't say whether colima's service is registered."
   return 2
+}
+
+# docker_service_registered: 0 when colima's Homebrew service is registered,
+# 1 when it isn't, 2 when Homebrew can't say (prints why).
+docker_service_registered() {
+  docker_service_info || return 2
+  [ "$DOCKER_SVC_REGISTERED" = true ]
 }
 
 # docker_install_desktop: lazydocker, and a word when the app is there by
 # hand. The cask is the password step's (apps_install_password), which runs first.
 docker_install_desktop() {
-  local list missing=() state
+  local list missing=()
   list=$(core_where missing lazydocker) || return
   [ -z "$list" ] || mapfile -t missing <<< "$list"
   if [ "${#missing[@]}" -gt 0 ]; then
     ui_run "Installing lazydocker" "$OMAMAC_BREW_PREFIX/bin/brew" install "${missing[@]}" || return
   fi
-  state=$(core_cask_state docker-desktop) || return
-  if [ "$state" = hand ]; then
+  _core_cask_state docker-desktop || return
+  if [ "$REPLY" = hand ]; then
     ui_info "Docker Desktop is already installed, not through Homebrew. omamac won't update it."
   fi
   ui_ok "Docker Desktop is installed"
@@ -167,6 +177,7 @@ docker_uninstall_desktop() {
   if core_cask_listed docker-desktop; then
     # Homebrew resets sudo for its links in /usr/local and asks itself; ui_run_open names the prompt.
     ui_run_open "Removing Docker Desktop" "$OMAMAC_BREW_PREFIX/bin/brew" uninstall --cask "$@" docker-desktop || return
+    core_cask_cache_clear
   fi
   OMAMAC_STEP="removing lazydocker"
   list=$(core_where installed lazydocker) || return
@@ -179,7 +190,7 @@ docker_check() {
   local plugin name state rc list status=0
   if [ "${CHOICES[docker]:-none}" = docker-desktop ]; then
     # The ✓ comes from Your tools; only a hand-installed app needs a word.
-    if [ "$(core_cask_state docker-desktop 2>/dev/null)" = hand ]; then
+    if _core_cask_state docker-desktop 2>/dev/null && [ "$REPLY" = hand ]; then
       doctor_report info docker_desktop "installed by hand, so omamac won't update it"
     fi
     return 0
@@ -206,26 +217,26 @@ docker_check() {
     return "$status"
   fi
   # The service is colima's state, not omamac's, so it is never a ✗.
+  # One brew services info call returns both registered and status.
   rc=0
-  docker_service_registered > /dev/null 2>&1 || rc=$?
-  case $rc in
-    0)
-      if [ "$(docker_service_status)" = error ]; then
-        doctor_report info colima_service "colima didn't start; see $OMAMAC_BREW_PREFIX/var/log/colima.log"
-      else
-        doctor_report ok colima_service
-      fi
-      ;;
-    1) doctor_report info colima_service "colima doesn't start at login. To start it: brew services start colima" ;;
-    *) doctor_report info colima_service "skipped, Homebrew can't say whether it's registered" ;;
-  esac
+  docker_service_info > /dev/null 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    doctor_report info colima_service "skipped, Homebrew can't say whether it's registered"
+  elif [ "$DOCKER_SVC_REGISTERED" = true ]; then
+    if [ "$DOCKER_SVC_STATUS" = error ]; then
+      doctor_report info colima_service "colima didn't start; see $OMAMAC_BREW_PREFIX/var/log/colima.log"
+    else
+      doctor_report ok colima_service
+    fi
+  else
+    doctor_report info colima_service "colima doesn't start at login. To start it: brew services start colima"
+  fi
   return "$status"
 }
 
 # docker_service_status: Homebrew's status for colima's service (started,
 # error, none, ...); empty when Homebrew can't say.
 docker_service_status() {
-  local out
-  out=$("$OMAMAC_BREW_PREFIX/bin/brew" services info colima --json 2> /dev/null) &&
-    jq -r '.[0].status' <<< "$out" 2> /dev/null
+  docker_service_info > /dev/null 2>&1 || return 0
+  printf '%s\n' "$DOCKER_SVC_STATUS"
 }
