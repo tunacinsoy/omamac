@@ -13,6 +13,9 @@ setup() {
   cp "$REPO_ROOT/test/fixtures/bare.env" "$CHOICES_FILE"
   stub ps
   stub herdr
+  # omamac runs Homebrew's herdr by its path.
+  mkdir -p "$OMAMAC_TEST_BREW_PREFIX/bin"
+  ln -sf "$STUB_DIR/herdr" "$OMAMAC_TEST_BREW_PREFIX/bin/herdr"
 }
 
 teardown() { chmod -R u+w "$HOME" 2>/dev/null || true; }

@@ -745,3 +745,11 @@ shown() { printf '%s\n' "$output" | uncoloured; }
   shown | grep -qxF "7/7 ✓ App upgrades    Ghostty"
   [ "$(shown | widest)" -le 80 ]
 }
+
+@test "update tells a running herdr to read its new file" {
+  stub herdr
+  ln -sf "$STUB_DIR/herdr" "$OMAMAC_TEST_BREW_PREFIX/bin/herdr"
+  run update
+  [ "$status" -eq 0 ]
+  grep -qx 'herdr server reload-config' "$STUB_LOG"
+}
