@@ -139,6 +139,6 @@ A short checklist: open Ghostty, allow a few permissions, make six desktops, set
 
 ## Docs
 
-[Install](docs/install.md) · [After install](docs/after-install.md) · [Commands](docs/commands.md) · [Updating](docs/updating.md) · [Themes](docs/themes.md) · [herdr](docs/herdr.md) · [Uninstalling](docs/uninstalling.md) · [What it changes](docs/what-it-changes.md) · [Testing changes](docs/testing-changes.md) · [Contributing](CONTRIBUTING.md)
+[Install](docs/install.md) · [After install](docs/after-install.md) · [Commands](docs/commands.md) · [Updating](docs/updating.md) · [Themes](docs/themes.md) · [herdr](docs/herdr.md) · [Remote access](docs/remote-access.md) · [Uninstalling](docs/uninstalling.md) · [What it changes](docs/what-it-changes.md) · [Testing changes](docs/testing-changes.md) · [Contributing](CONTRIBUTING.md)
 
 <p align="center"><sub>Inspired by <a href="https://github.com/basecamp/omakub">Omakub</a> · made for macOS on Apple Silicon</sub></p>

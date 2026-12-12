@@ -32,7 +32,7 @@ No question asked:
 
 Everything else is asked first, and only what you pick is installed. Nothing is picked for you:
 
-- desktop apps (AI apps among them) and Wispr Flow;
+- desktop apps (AI apps among them), Tailscale for [remote access](remote-access.md), and Wispr Flow;
 - languages, cloud CLIs and coding agents for the terminal;
 - Docker (colima or Docker Desktop);
 - seven macOS settings: desktops as workspaces, window margins, desktop widgets, Dock cleanup, Dock auto-hide, Tap to click, tap to drag.
