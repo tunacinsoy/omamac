@@ -22,6 +22,10 @@ Ghostty starts it for you; or run `herdr`. herdr's first-run screen is skipped.
 | Alt h/j/k/l | move between panes |
 | Alt n | open a new pane |
 
+## Sidebar
+
+Each agent in the sidebar shows its name (agy, claude, codex), the note you set with Ctrl g p c, and its title, each on its own line.
+
 ## omamac handles herdr's settings
 
 - omamac writes `~/.config/omamac/herdr.toml` again on every update and every theme switch, so herdr always follows omamac's theme and key bindings.
