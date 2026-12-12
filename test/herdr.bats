@@ -180,3 +180,10 @@ rendered() { in_lib "herdr_render '$BATS_TEST_TMPDIR/rendered.toml'"; [ "$status
   # "alt++" and disables it; "+" can't be bound at all.
   [ -z "$(grep -vE '^[[:space:]]*#' "$TEMPLATE" | grep -E '"[^"]*\+plus"|"[^"]*\+\+"' || true)" ]
 }
+
+@test "every agent's sidebar entry shows its name, note and title, one per line" {
+  rendered
+  grep -qxF 'rows = [["state_icon", "workspace", "tab"], ["agent"], ["pane"], ["terminal_title_stripped"]]' "$BATS_TEST_TMPDIR/rendered.toml"
+  grep -B3 '^rows = ' "$BATS_TEST_TMPDIR/rendered.toml" | grep -qx '\[ui.sidebar.agents\]'
+  run ! grep -q 'rows_by_agent' "$BATS_TEST_TMPDIR/rendered.toml"
+}
