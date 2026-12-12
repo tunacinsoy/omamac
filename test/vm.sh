@@ -41,7 +41,7 @@ fi
 steps_passwords=$brew_passwords
 if [ -f "$TEST_DIR/fixtures/$fixture.steps-passwords" ]; then
   steps_passwords=$(<"$TEST_DIR/fixtures/$fixture.steps-passwords")
-  [[ $steps_passwords =~ ^[0-9]$ ]] || refuse "test/fixtures/$fixture.steps-passwords must hold one digit"
+  [[ $steps_passwords =~ ^[0-9]{1,2}$ ]] || refuse "test/fixtures/$fixture.steps-passwords must hold a number up to 99"
 fi
 cd "$TEST_DIR/.."
 changes=$(git status --porcelain)
