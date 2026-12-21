@@ -104,7 +104,7 @@ setup() { setup_sandbox; }
   [ -z "$(grep -vF -- '--install-extension "$tmp/omamac-theme.vsix" --force' <<< "$output")" ]
 }
 
-@test "--greedy only in update_upgrade_casks and doctor's lookup" {
+@test "--greedy only in update_upgrade_casks, the update lookup and doctor's lookup" {
   # Apps update themselves; --greedy would call them outdated forever. Only
   # the cloud CLI casks need it: update upgrades them, and doctor says when
   # one is out (it shows no newer version for an app). Comments may name it
@@ -114,6 +114,7 @@ setup() { setup_sandbox; }
   all=$(grep -rhE -e '^[^#]*--greedy' bin lib install.sh update.sh | wc -l)
   inside=$(sed -n '/^update_upgrade_casks()/,/^}/p' update.sh | grep -cE -e '^[^#]*--greedy')
   inside=$((inside + $(sed -n '/^doctor_lookups_start()/,/^}/p' lib/doctor.sh | grep -cE -e '^[^#]*--greedy')))
+  inside=$((inside + $(sed -n '/^upgrades_find()/,/^}/p' lib/upgrades.sh | grep -cE -e '^[^#]*--greedy')))
   [ "$all" -ge 2 ]
   [ "$all" -eq "$inside" ]
 }
