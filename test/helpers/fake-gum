@@ -49,6 +49,14 @@ case "${1:-}" in
       exit
     fi
     # choose prints one value per line; an empty answer prints nothing.
+    # "all" picks every option: its value is what follows the first ":".
+    if [ "$answer" = all ]; then
+      shift
+      for v in "$@"; do
+        case "$v" in -*) ;; *:*) echo "${v#*:}" ;; esac
+      done
+      exit 0
+    fi
     for v in $answer; do echo "$v"; done
     ;;
   *) echo "$@" ;;

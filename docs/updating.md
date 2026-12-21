@@ -10,15 +10,38 @@ How `omamac update` keeps your Mac current, how to add what you skipped, how to 
 omamac update
 ```
 
-It updates omamac and what omamac installed, nothing else:
+It updates omamac and what omamac installed, nothing else. It does it in two parts.
+
+**On its own, every time:**
 
 - pulls omamac (and stops if you edited its files) and rewrites the files omamac writes;
 - puts back any core tool, app, language, cloud CLI or coding agent that is missing, and the macOS settings you chose if you changed them;
-- upgrades the core tools, bash, gum, colima and its tools if you chose it, the cloud CLIs and coding agents you chose (the casks among them with `--greedy`) and the languages you chose;
-- upgrades Ghostty, Docker Desktop and your apps only when Homebrew lists them as outdated (they update themselves), and only if your terminal has App Management; otherwise it says what to click and exits 1. Some upgrades need your password partway through (for example to stop an app's background helper). The row then says which app needs it and why, right above the `Password:` prompt;
-- while Homebrew downloads an upgrade, its row says how much has come and how fast (`Upgrading Visual Studio Code · 142 MB · 3.1 MB/s`), so a big app from a slow server reads as slow, not stuck. Homebrew gives no total, so there is no percentage. After the download, an app's row says what Homebrew is doing (`removing the old version`, `installing the new version`);
-- runs `mise prune`, which deletes versions of those languages that no mise config uses, such as one you installed with `mise install node@18`;
-- names any question added since your first run, and the command that asks it, such as `omamac install apps` or `omamac configure desktop-widgets`: update itself asks nothing.
+- names any question added since your first run, and the command that asks it, such as `omamac install apps` or `omamac configure desktop-widgets`.
+
+**Only what you tick:** a new release can be a bad one, so omamac never upgrades anything unless you choose it. It checks what is outdated, then shows one list with only those, nothing ticked:
+
+```
+22 up to date. Pick what to update:
+[ ] lazygit        0.44.1 → 0.45.0
+[ ] Claude Code    2.1.3  → 2.2.0
+[ ] Ghostty        1.2.0  → 1.2.1
+[ ] node           24.1   → 24.2
+```
+
+- Space ticks a row, Enter upgrades what is ticked. Enter with nothing ticked upgrades nothing; Esc stops.
+- When nothing is outdated, there is no list.
+- The list covers the core tools, bash, gum, colima and its tools if you chose it, the cloud CLIs and coding agents you chose, Ghostty, Docker Desktop, your apps (only those Homebrew manages) and your languages.
+- Homebrew installs only the newest version. Leaving a row unticked keeps the version you have.
+- A pinned formula never shows up: it stays where you pinned it.
+- Run without a terminal (from a script, say), it upgrades nothing and names what is waiting.
+- The versions of everything omamac installed, current or not, are in `omamac doctor`.
+
+What happens to what you tick:
+
+- Ghostty, Docker Desktop and your apps upgrade only if your terminal has App Management; otherwise it says what to click and exits 1. Some upgrades need your password partway through (for example to stop an app's background helper). The row then says which app needs it and why, right above the `Password:` prompt.
+- While Homebrew downloads an upgrade, its row says how much has come and how fast (`Upgrading Visual Studio Code · 142 MB · 3.1 MB/s`), so a big app from a slow server reads as slow, not stuck. Homebrew gives no total, so there is no percentage. After the download, an app's row says what Homebrew is doing (`removing the old version`, `installing the new version`).
+- A ticked language is upgraded with mise, then `mise prune` deletes its versions that no mise config uses, such as one you installed with `mise install node@18`.
+- The summary says what was upgraded and what you left as it is.
 
 ## omamac install
 
