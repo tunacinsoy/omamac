@@ -1,0 +1,125 @@
+# shellcheck shell=bash
+# What omamac update could upgrade, and the list the user picks from. Nothing
+# upgrades unless it is ticked: a new release can be a bad one, so each
+# upgrade is the user's own choice. Sourced after lib/paths.sh and lib/ui.sh.
+
+# The rows, in display order: keys f:<formula>, c:<CLI cask>, a:<app cask>,
+# l:<mise tool>.
+# shellcheck disable=SC2034 # read by update.sh and upgrades_pick
+UPGRADE_ROWS=()
+# shellcheck disable=SC2034
+declare -gA UPGRADE_LABEL=() UPGRADE_CURRENT=() UPGRADE_LATEST=()
+# How many of the named items are current (or were never checked as outdated).
+UPGRADE_UP_TO_DATE=0
+
+# _upgrades_version <version>: sets REPLY to the display version, without
+# Homebrew's ",<build>" (casks) and "_<revision>" (formulas).
+_upgrades_version() {
+  local v=${1%%,*}
+  [[ ! $v =~ ^(.+)_[0-9]+$ ]] || v=${BASH_REMATCH[1]}
+  REPLY=$v
+}
+
+# _upgrades_add <key> <current> <latest>: one row, unless the versions match.
+# Returns 1 when no row was added.
+_upgrades_add() {
+  local key=$1 current latest
+  _upgrades_version "$2"; current=$REPLY
+  _upgrades_version "$3"; latest=$REPLY
+  [ -n "$latest" ] && [ "$current" != "$latest" ] || return 1
+  [ -z "${UPGRADE_LATEST[$key]:-}" ] || return 1
+  UPGRADE_ROWS+=("$key")
+  UPGRADE_LABEL[$key]=${key#*:}
+  UPGRADE_LABEL[$key]=${UPGRADE_LABEL[$key]##*/}
+  UPGRADE_CURRENT[$key]=$current
+  UPGRADE_LATEST[$key]=$latest
+}
+
+# _upgrades_brew <what> <prefix:name>… [-- <brew flags>…]: one brew outdated
+# lookup for the named items. <what> names the group in the note when it fails.
+# Each item is "<key prefix>:<name>"; brew's answer is matched by short name.
+_upgrades_brew() {
+  local what=$1 item out name current latest found=0
+  local -A key_of=()
+  local names=() flags=()
+  shift
+  while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
+    item=$1; shift
+    names+=("${item#*:}")
+    key_of[${item##*/}]=$item
+    key_of[${item#*:}]=$item
+  done
+  [ "$#" -eq 0 ] || { shift; flags=("$@"); }
+  [ "${#names[@]}" -gt 0 ] || return 0
+  if ! out=$(HOMEBREW_NO_AUTO_UPDATE=1 "$OMAMAC_BREW_PREFIX/bin/brew" outdated --json=v2 "${flags[@]}" "${names[@]}" 2>>"${OMAMAC_LOG:-/dev/null}" < /dev/null) ||
+    ! out=$(jq -r 'if has("formulae") then . else error end
+      | (.formulae[] | select(.pinned | not)), .casks[]
+      | "\(.name)\t\(.installed_versions[-1] // "")\t\(.current_version // "")"' <<< "$out" 2>/dev/null); then
+    ui_info "Couldn't check your $what for updates."
+    return 0
+  fi
+  # A pinned formula is left out of the JSON above, so it counts as current.
+  while IFS=$'\t' read -r name current latest; do
+    [ -n "$name" ] || continue
+    item=${key_of[$name]:-${key_of[${name##*/}]:-}}
+    [ -n "$item" ] || continue
+    ! _upgrades_add "$item" "$current" "$latest" || found=$((found + 1))
+  done <<< "$out"
+  UPGRADE_UP_TO_DATE=$((UPGRADE_UP_TO_DATE + ${#names[@]} - found))
+}
+
+# _upgrades_mise <tool>…: one mise outdated lookup, from HOME so no project
+# config is read; rows for the named tools only.
+_upgrades_mise() {
+  local out name current latest found=0
+  local -A named=()
+  [ "$#" -gt 0 ] || return 0
+  for name in "$@"; do named[$name]=1; done
+  # An object by tool name; a list in older mise versions.
+  if ! out=$(cd "$HOME" && "$OMAMAC_BREW_PREFIX/bin/mise" outdated --json 2>>"${OMAMAC_LOG:-/dev/null}" < /dev/null) ||
+    ! out=$(jq -r 'if type == "object" then to_entries | map(.value + {key}) elif type == "array" then . else error end
+      | .[] | "\(.name // .key)\t\(.current // "")\t\(.latest // "")"' <<< "$out" 2>/dev/null); then
+    ui_info "Couldn't check your languages for updates."
+    return 0
+  fi
+  while IFS=$'\t' read -r name current latest; do
+    [ -n "$name" ] && [ -n "${named[$name]:-}" ] || continue
+    ! _upgrades_add "l:$name" "$current" "$latest" || found=$((found + 1))
+  done <<< "$out"
+  UPGRADE_UP_TO_DATE=$((UPGRADE_UP_TO_DATE + $# - found))
+}
+
+# upgrades_find <formulas…> -- <CLI casks…> -- <app casks…> -- <mise tools…>:
+# fill UPGRADE_ROWS and the rest with what is outdated. Formulas and CLI casks
+# share one --greedy lookup (CLI casks would be skipped without it); apps get
+# their own without it, as they update themselves and --greedy would call them
+# outdated forever. A lookup that fails gives a note, no rows. Never fails.
+upgrades_find() {
+  local group=0 arg tools=() apps=() langs=()
+  for arg in "$@"; do
+    if [ "$arg" = -- ]; then group=$((group + 1)); continue; fi
+    case $group in
+      0) tools+=("f:$arg") ;;
+      1) tools+=("c:$arg") ;;
+      2) apps+=("a:$arg") ;;
+      *) langs+=("$arg") ;;
+    esac
+  done
+  UPGRADE_ROWS=() UPGRADE_LABEL=() UPGRADE_CURRENT=() UPGRADE_LATEST=() UPGRADE_UP_TO_DATE=0
+  _upgrades_brew tools ${tools[@]+"${tools[@]}"} -- --greedy
+  _upgrades_brew apps ${apps[@]+"${apps[@]}"}
+  _upgrades_mise ${langs[@]+"${langs[@]}"}
+  # Display order: formulas, CLI casks, apps, languages.
+  local sorted=() p key
+  for p in f c a l; do
+    for key in ${UPGRADE_ROWS[@]+"${UPGRADE_ROWS[@]}"}; do [ "${key%%:*}" != "$p" ] || sorted+=("$key"); done
+  done
+  UPGRADE_ROWS=(${sorted[@]+"${sorted[@]}"})
+  return 0
+}
+
+# upgrades_label_set <key> <label>: the name shown for a row, when it isn't
+# the formula's or cask's own.
+upgrades_label_set() {
+  [ -z "${UPGRADE_LATEST[$1]:-}" ] || UPGRADE_LABEL[$1]=$2
+}
