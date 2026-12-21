@@ -73,7 +73,7 @@ no" ]
 @test "a missing file has no answers" {
   in_lib 'choices_load "$FILE"; choices_missing | wc -l'
   [ "$status" -eq 0 ]
-  [ "${output// /}" = 22 ]
+  [ "${output// /}" = 23 ]
 }
 
 @test "reads a full file" {
