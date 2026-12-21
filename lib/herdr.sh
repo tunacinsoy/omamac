@@ -29,4 +29,42 @@ herdr_reload() {
   local herdr=$OMAMAC_BREW_PREFIX/bin/herdr
   [ -x "$herdr" ] || return 0
   "$herdr" server reload-config >> "$OMAMAC_LOG" 2>&1 || true
+  "$herdr" server reload-agent-manifests >> "$OMAMAC_LOG" 2>&1 || true
+}
+
+# The first line of omamac's agy override: a file without it is the user's own.
+HERDR_AGY_MARK='# Written by omamac on every update: herdr'"'"'s agy rules, plus subagents_running.'
+
+# herdr_agy_write: herdr's agy rules plus one more, at herdr's local override
+# path. herdr reads agy's state from its screen. While subagents run, agy's
+# main agent waits at its prompt and the footer ends "· 1 task(s) ·
+# /tasks"; herdr's own rules call that done and play the done sound, once for
+# each subagent that reports back. The extra rule keeps agy working while the
+# footer counts tasks, so the sound plays once, when all of them are finished.
+# A local override replaces all of herdr's agy rules, so the file starts from
+# herdr's latest copy, which herdr fetches when it runs: with none yet, it
+# waits for the next run. A file the user wrote there is kept.
+herdr_agy_write() {
+  local f=$OMAMAC_HERDR_AGY_FILE remote=$OMAMAC_HERDR_AGY_REMOTE tmp line=''
+  [ -r "$remote" ] || return 0
+  if [ -e "$f" ] || [ -L "$f" ]; then
+    [ ! -L "$f" ] && [ -r "$f" ] && IFS= read -r line < "$f" || true
+    [ "$line" = "$HERDR_AGY_MARK" ] || return 0
+  fi
+  mkdir -p "${f%/*}"
+  tmp=$(mktemp "$f.XXXXXX")
+  {
+    printf '%s\n\n' "$HERDR_AGY_MARK"
+    cat "$remote"
+    printf '%s\n' '' \
+      '# omamac: subagents or background tasks still run while agy waits at its' \
+      "# prompt; the footer counts them (\"· 1 task(s)\"). A blocked prompt still wins." \
+      '[[rules]]' \
+      'id = "subagents_running"' \
+      'state = "working"' \
+      'priority = 105' \
+      'region = "bottom_non_empty_lines(2)"' \
+      "regex = ['·\\s*\\d+\\s+tasks?\\b']"
+  } > "$tmp" || { rm -f "$tmp"; return 1; }
+  mv -f "$tmp" "$f"
 }
