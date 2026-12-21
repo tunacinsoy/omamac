@@ -33,6 +33,7 @@ foreach {name value} [list OMAMAC_VM_TIMEOUT $timeout OMAMAC_VM_MAX_PASSWORDS $m
 }
 set passwords 0
 set answered 0
+set picked 0
 array set removed {}
 
 # gum draws nothing in a 0x0 terminal (expect's default), and ssh -t passes
@@ -62,6 +63,20 @@ expect {
       set answered 1
       send -- "y"
     }
+    exp_continue
+  }
+  -re {Pick what to update:} {
+    # omamac update's list: Enter ticks nothing, so the VM keeps what it has.
+    # gum redraws it, so only the first sighting is answered, until the run's
+    # summary arms it again for a later update in the same command.
+    if {!$picked} {
+      set picked 1
+      send -- "\r"
+    }
+    exp_continue
+  }
+  -re {Left as is|Upgraded} {
+    set picked 0
     exp_continue
   }
   -re {(Remove|Let Homebrew take over|Also remove) [^?\r\n]*\?} {

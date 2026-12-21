@@ -27,6 +27,18 @@ if [ -n "${T_REMOVE:-}" ]; then
   done
   if read -r -t 2 -n1 extra; then echo "extra:$extra"; fi
 fi
+if [ -n "${T_PICK:-}" ]; then
+  # update'"'"'s list, drawn T_PICK times, then its summary; twice when T_PICK_RUNS=2
+  r=${T_PICK_RUNS:-1}
+  while [ "$r" -gt 0 ]; do
+    i=$T_PICK
+    while [ "$i" -gt 0 ]; do printf "3 up to date. Pick what to update:\n"; i=$((i - 1)); done
+    IFS= read -r -n1 k; [ -n "$k" ] && echo "got:$k" || echo "got:enter"
+    printf "Left as is: lazygit.\n"
+    r=$((r - 1))
+  done
+  if read -r -t 2 -n1 extra; then echo "extra:$extra"; fi
+fi
 if [ -n "${T_ASK:-}" ]; then printf "%s " "$T_ASK"; read -r _; fi
 [ -z "${T_KILL:-}" ] || kill -TERM $$
 exit "${T_EXIT:-0}"'
@@ -106,4 +118,17 @@ vm_exp() { run /usr/bin/expect -f "$REPO_ROOT/test/vm.exp" 192.0.2.1 true; }
   [ "$status" -eq 0 ]
   [ "$(grep -c 'got:y' <<< "$output")" -eq 3 ]
   [[ "$output" != *"extra:"* ]]
+}
+
+@test "update's list is answered with one Enter, even when redrawn" {
+  T_PICK=2 vm_exp
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'got:enter' <<< "$output")" -eq 1 ]
+  [[ "$output" != *"extra:"* ]]
+}
+
+@test "a second update's list in the same run gets its own Enter" {
+  T_PICK=1 T_PICK_RUNS=2 vm_exp
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'got:enter' <<< "$output")" -eq 2 ]
 }

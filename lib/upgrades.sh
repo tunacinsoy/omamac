@@ -131,17 +131,27 @@ upgrades_label_set() {
   [ -z "${UPGRADE_LATEST[$1]:-}" ] || UPGRADE_LABEL[$1]=$2
 }
 
-# The keys the user ticked, and the labels of the rows left as they are.
+# The keys the user ticked, the labels of the rows left as they are, and, with
+# no terminal to ask on, the labels of every outdated row.
 declare -gA UPGRADE_PICKED=()
-UPGRADE_LEFT=()
+UPGRADE_LEFT=() UPGRADE_WAITING=()
+
+# _upgrades_join <item>…: the items, comma-separated.
+_upgrades_join() { local IFS=,; local s="$*"; printf '%s\n' "${s//,/, }"; }
 
 # upgrades_pick: one list of the outdated rows, nothing ticked, read from the
 # terminal; fills UPGRADE_PICKED and UPGRADE_LEFT. No rows: no list. Esc or
 # Ctrl-C stops the run (lib/ask.sh), before anything is upgraded.
 upgrades_pick() {
   local key width=0 header='Pick what to update:' out status=0 options=()
-  UPGRADE_PICKED=() UPGRADE_LEFT=()
+  UPGRADE_PICKED=() UPGRADE_LEFT=() UPGRADE_WAITING=()
   [ "${#UPGRADE_ROWS[@]}" -gt 0 ] || return 0
+  # No terminal to ask on (a script, a pipe): nothing is upgraded.
+  if ! ask_has_tty; then
+    for key in "${UPGRADE_ROWS[@]}"; do UPGRADE_WAITING+=("${UPGRADE_LABEL[$key]}"); done
+    ui_info "Updates waiting: $(_upgrades_join "${UPGRADE_WAITING[@]}"). Run omamac update in a terminal to pick them."
+    return 0
+  fi
   for key in "${UPGRADE_ROWS[@]}"; do
     [ "${#UPGRADE_LABEL[$key]}" -le "$width" ] || width=${#UPGRADE_LABEL[$key]}
   done

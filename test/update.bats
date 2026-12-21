@@ -892,3 +892,24 @@ outdated() { printf '%s\n' "$@" > "$OMAMAC_TEST_BREW_PREFIX/outdated"; }
   [ "$(grep '^brew upgrade' "$STUB_LOG")" = "brew upgrade --cask ghostty" ]
   [[ "$output" == *"Left as is: VLC."* ]]
 }
+
+@test "list: no terminal, no list, nothing upgraded, and it names what waits" {
+  outdated 'lazygit 0.44.1 0.45.0' 'fzf 0.60 0.61'
+  unopenable_tty "$OMAMAC_TEST_TTY"
+  run update
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Updates waiting: fzf, lazygit. Run omamac update in a terminal to pick them."* ]]
+  [[ "$output" != *"Left as is"* ]]
+  [[ "$output" == *"omamac is up to date. Some updates are waiting."* ]]
+  run ! grep -q '^gum choose' "$STUB_LOG"
+  run ! grep -q '^brew upgrade' "$STUB_LOG"
+}
+
+@test "terminal look: what was left shows in the Done box" {
+  outdated 'herdr 0.5 0.6'
+  gum_answers ''
+  terminal_look
+  run update
+  [ "$status" -eq 0 ]
+  [[ "$(shown)" == *"│ Upgraded    nothing "*"│ Left as is  herdr "* ]]
+}

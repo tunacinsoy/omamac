@@ -336,8 +336,8 @@ update_main() {
     ui_box "✗ Everything else is up to date. $names $verb not." "${notes[@]}" "Log: $OMAMAC_LOG" >&2
     exit 1
   fi
-  if [ "${#UPGRADE_LEFT[@]}" -gt 0 ]; then
-    ui_box "omamac is up to date, and so is what you picked." "${notes[@]}" "Log: $OMAMAC_LOG"
+  if [ "${#UPGRADE_LEFT[@]}" -gt 0 ] || [ "${#UPGRADE_WAITING[@]}" -gt 0 ]; then
+    ui_box "omamac is up to date. Some updates are waiting." "${notes[@]}" "Log: $OMAMAC_LOG"
     return
   fi
   ui_box "omamac and your tools are up to date." "${notes[@]}" "Log: $OMAMAC_LOG"
