@@ -28,9 +28,14 @@ omamac_font_size() {
 }
 
 # listener <file>: a process that writes "reloaded" to <file> on SIGUSR2; prints its pid.
+# Returns once its trap is set: a SIGUSR2 sent before that would kill it
+# without writing anything.
 listener() {
-  bash -c 'trap "echo reloaded > \"$1\"; exit 0" USR2; while :; do sleep 0.1; done' _ "$1" > /dev/null 2>&1 &
-  echo $!
+  local pid i
+  bash -c 'trap "echo reloaded > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"; exit 0" USR2; : > "$1.ready"; while :; do sleep 0.1; done' _ "$1" > /dev/null 2>&1 &
+  pid=$!
+  for i in $(seq 50); do [ -e "$1.ready" ] && break; sleep 0.1; done
+  echo "$pid"
 }
 
 LABELS='10:10 11  more on screen:11 12:12 13:13 14  laptop:14 15:15 16  external monitor:16 17:17 18  monitor further away:18 19:19 20  presenting or sharing your screen:20 Default:default'
