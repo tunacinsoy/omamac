@@ -37,8 +37,8 @@ HERDR_AGY_MARK='# Written by omamac on every update: herdr'"'"'s agy rules, plus
 
 # herdr_agy_write: herdr's agy rules plus one more, at herdr's local override
 # path. herdr reads agy's state from its screen. While subagents run, agy's
-# main agent waits at its prompt and the footer reads "? for shortcuts · 2
-# tasks"; herdr's own rules call that done and play the done sound, once for
+# main agent waits at its prompt and the footer ends "· 1 task(s) ·
+# /tasks"; herdr's own rules call that done and play the done sound, once for
 # each subagent that reports back. The extra rule keeps agy working while the
 # footer counts tasks, so the sound plays once, when all of them are finished.
 # A local override replaces all of herdr's agy rules, so the file starts from
@@ -58,7 +58,7 @@ herdr_agy_write() {
     cat "$remote"
     printf '%s\n' '' \
       '# omamac: subagents or background tasks still run while agy waits at its' \
-      "# prompt; the footer counts them (\"· 2 tasks\"). A blocked prompt still wins." \
+      "# prompt; the footer counts them (\"· 1 task(s)\"). A blocked prompt still wins." \
       '[[rules]]' \
       'id = "subagents_running"' \
       'state = "working"' \

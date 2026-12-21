@@ -214,8 +214,8 @@ agy_cache() {
   agy_cache
   in_lib herdr_agy_write
   [ "$status" -eq 0 ]
-  printf '%s\n' '  Waiting for the remaining subagents.' '' '────────' '>' '────────' '? for shortcuts · 2 tasks     auto · high' > "$BATS_TEST_TMPDIR/waiting.txt"
-  printf '%s\n' '  Done.' '' '────────' '>' '────────' '? for shortcuts     auto · high' > "$BATS_TEST_TMPDIR/idle.txt"
+  printf '%s\n' '  Waiting for the remaining subagents.' '' '────────' '>' '────────' '? for shortcuts     auto · Gemini Neon · high · 1 task(s) · /tasks' > "$BATS_TEST_TMPDIR/waiting.txt"
+  printf '%s\n' '  Done.' '' '────────' '>' '────────' '? for shortcuts     auto · Gemini Neon · high' > "$BATS_TEST_TMPDIR/idle.txt"
   run herdr agent explain --file "$BATS_TEST_TMPDIR/waiting.txt" --agent agy
   [[ "$output" == *"state: working"* && "$output" == *"rule: subagents_running"* ]]
   run herdr agent explain --file "$BATS_TEST_TMPDIR/idle.txt" --agent agy
