@@ -1,8 +1,8 @@
-# omamac — vision
+# omamac — product
 
-Status: living document · Owner: Tuna Cinsoy · Started Nov 9, 2026 · Updated Nov 27, 2026
+Owner: Tuna Cinsoy · Started Nov 9, 2026 as `vision.md`
 
-What omamac is, who it's for and why, in as much detail as we have today.
+What omamac is, who it's for, and the rules it follows. A change that goes against this document needs a decision from Tuna first. Planned work and ideas live in [GitHub issues](https://github.com/tunacinsoy/omamac/issues); how to contribute and the merge gate are in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## The idea in one sentence
 
@@ -81,7 +81,7 @@ What that means in practice:
 
 To change an earlier software answer (for example colima → Docker Desktop), the user uninstalls one and installs the other. A setting answer changes with `omamac configure`. There is no general "edit answers" command.
 
-**Known v1 gap: omamac can't remove itself.** Uninstall works per thing, so in v1 nothing removes the core tools, omamac's include lines, its generated files or the checkout. This goes against the principle "uninstall restores the previous state"; it is accepted for v1 to keep the scope down, and removing omamac itself is in the Backlog.
+**Known v1 gap: omamac can't remove itself.** Uninstall works per thing, so in v1 nothing removes the core tools, omamac's include lines, its generated files or the checkout. This goes against the principle "uninstall restores the previous state"; it is accepted for v1 to keep the scope down, and removing omamac itself is [#86](https://github.com/tunacinsoy/omamac/issues/86).
 
 **`omamac doctor` is a doctor, not an alarm.** One row per check, ✓, ✗ or ℹ, in one sheet by section (Setup, Terminal, Theme, Your picks, macOS) with a count line under it. Each finding says what it found and why it matters, and a "To fix" box names the one command or click that fixes it, each command once. After it, a "What you have" sheet lists what omamac installed, by section, so the user sees what they have without looking anything up (as omawsl's doctor does). Piped or logged, doctor prints its plain lines instead: one per check, with the fix on the line. It checks that Homebrew and mise still have everything the user chose, omamac's include lines and generated files are present, Ghostty has App Management, the macOS desktop and Dock settings are still as set, and `herdr` starts. Information that isn't a fault, such as "your own `~/.config/nvim` is kept, so themes don't reach neovim", is ℹ, not ✗. The exit code is non-zero only for ✗, so the VM test can use it. doctor only reports; any fix is offered as a question, never done silently.
 
@@ -140,7 +140,7 @@ omamac configures tools whose config files the user may already have written, on
 - Shell: the user's zsh (macOS default), configured with the same aliases and prompt as omawsl.
 - Prompt: starship. Editor: neovim. Monitor: btop.
 - Multiplexer: **herdr only** (`brew install herdr`), with omawsl's herdr config and key bindings. zellij is not offered: one multiplexer means one config, one set of bindings and no question to ask.
-- Languages via mise, at the latest version when chosen: Ruby on Rails, Node.js, Go, Python, Elixir, Rust, Java. PHP is left out for now (see "Backlog").
+- Languages via mise, at the latest version when chosen: Ruby on Rails, Node.js, Go, Python, Elixir, Rust, Java. PHP is left out for now ([#84](https://github.com/tunacinsoy/omamac/issues/84)).
 - Cloud CLIs via Homebrew: Azure CLI, AWS CLI, Google Cloud CLI, GitHub CLI (`gh`), and Terraform from HashiCorp's official tap (`hashicorp/tap/terraform`), since it's no longer in Homebrew's main repository.
 - Coding agents via Homebrew, their own question after the cloud CLIs: Claude Code, Codex CLI, GitHub Copilot CLI, Antigravity CLI (Google's successor to Gemini CLI) and opencode. Codex CLI and Copilot CLI are the one exception to "proven in the VM": their casks run the binary during `brew install`, which a fresh VM's first-launch check never lets finish, while a real Mac installs them in seconds; Gate B proves them instead. They run in the terminal, in herdr. omamac installs, updates and uninstalls them like the cloud CLIs; signing in stays with the user. The same tools as desktop apps are the "AI apps" group of the app catalog, so someone who prefers a window and someone who prefers the terminal each pick their own.
 - Docker: one choice, nothing pre-selected: colima, Docker Desktop or none. colima runs as a background service that starts at login.
@@ -224,28 +224,6 @@ This is why the repo is public from day one: the VM must fetch omamac with no cr
 
 Until Gate B, omamac never runs on Tuna's Mac. That Mac is the development machine, kept stable; whatever is installed on it by hand until then is wiped at Gate B.
 
-## How we build it
-
-- **Repo:** `tunacinsoy/omamac`, public, cloned at `~/git-repos/omamac`. omawsl is cloned read-only at `~/git-repos/omawsl` for inspiration.
-- **Tests:** a bats suite for logic, plus the VM loop for real installs.
-- **Branches and PRs:** each phase on its own branch, pushed so the VM can fetch it; a PR per phase, merged by the agent once the gate is green.
-- **Merge gate:** bats suite (GitHub Actions) and the VM loop (run on Tuna's Mac by Tuna or an agent, result recorded on the PR) green on the exact head commit of an up-to-date PR branch, enforced by a GitHub ruleset with no bypass, for admins and agents too. `bats` is pinned to GitHub Actions; `vm` is posted only by `test/vm.sh` on a pass. Gate files (the ruleset, the CI workflow, `test/vm.sh`, `test/vm.exp`, `test/fingerprint.sh`, `test/image.sh`) are written and changed by the agent, but only in a PR whose purpose is the gate itself, never to turn a red check green. CI flags every PR that touches them, and the agent names them when it reports to Tuna. The agent merges a PR once `bats` and `vm` are green and review findings are fixed; anything that needs Tuna's judgment is raised to Tuna first.
-- **Conventions carried over from omawsl:** nothing pre-selected, config safety, idempotent scripts, migrations for changes to existing installs, comments that explain *why*. Carried over as rules; the code that follows them is omamac's own.
-
-## Suggested roadmap
-
-A suggested order, not a contract. Phases may be split, merged or reordered if that is simpler.
-
-| Phase | Scope | Done when |
-| --- | --- | --- |
-| 1 | Repo skeleton, README, bootstrap one-liner (Homebrew → PATH → bash 5 → re-run), `omamac` command skeleton, bats suite, Tart and the clean image, VM test loop, CONTRIBUTING.md and merge gate | **Gate A** |
-| 2 | First-run questions, answer fixtures for tests, saved choices | Answers saved; re-runs skip them; nothing pre-selected |
-| 3 | Shell, prompt, editor, monitor, languages, cloud CLIs, herdr | Each installs, updates and uninstalls idempotently in the VM |
-| 4 | Ghostty (opening straight into herdr), themes, macOS desktop and window-margin settings | Opening Ghostty lands in herdr; theme switching works everywhere at once; desktop settings apply, re-run changes nothing, uninstall restores them |
-| 5 | Docker options; colima as a background service that starts at login | A container runs in the VM |
-| 6 | Desktop app catalog, including Wispr Flow and Cap; adoption of hand-installed apps; uninstall with app-only or zap; Dock cleanup and Dock auto-hide, since the Dock needs to know which apps were installed | Apps install, update and uninstall cleanly, including ones already present by hand or through Homebrew; the Dock holds the installed apps, uninstall restores the old Dock |
-| 7 | Docs, full VM run of every option, release | **Gate B**, then v1 |
-
 ## Settled decisions
 
 Decided by Tuna. Don't reopen these without a real contradiction.
@@ -286,7 +264,7 @@ Decided by Tuna. Don't reopen these without a real contradiction.
 - No general "edit answers" command: change a software answer by uninstalling one thing and installing another, and a macOS setting with `omamac configure`.
 - `install` and `uninstall` are for software only; the macOS settings are `omamac configure`'s. A setting name given to install or uninstall points to configure and changes nothing.
 - Answer files are for tests only; users answer interactively.
-- `omamac uninstall` works per thing and restores the Mac to how it was before that thing; with nothing named, it asks which section, then what to remove. Core tools can't be uninstalled one by one (omamac says so and stops). omamac can't remove itself in v1: a known gap, in the Backlog.
+- `omamac uninstall` works per thing and restores the Mac to how it was before that thing; with nothing named, it asks which section, then what to remove. Core tools can't be uninstalled one by one (omamac says so and stops). omamac can't remove itself in v1: a known gap, [#86](https://github.com/tunacinsoy/omamac/issues/86).
 - omamac never touches git identity, SSH keys or GitHub login; the README covers them.
 - App Management for Ghostty is a manual README step; omamac checks for it before changing any installed app and stops with the click if it's missing.
 - Dock on opt-in: Finder, the user's own pinned apps, Trash; omamac pins nothing. Apple's apps and the Downloads stack leave the Dock.
@@ -330,53 +308,26 @@ Decided by Tuna. Don't reopen these without a real contradiction.
 - Licence: MIT (Tuna accepted that it allows commercial use).
 - The merge gate is enforced by a GitHub ruleset with no bypass: `bats` (pinned to GitHub Actions) and `vm` (posted only by `test/vm.sh` on a pass) on the exact head commit of an up-to-date branch. It stops accidental merges, not deliberate fakes.
 
-## Proposed defaults
-
-Reasonable starting points that Tuna hasn't explicitly confirmed. None right now.
-
-## Open questions
-
-Not decided yet. None right now; new ones go here as the work teaches us something.
-
-## Backlog (maybe, after v1)
-
-Ideas Tuna wants kept in view but not built yet. Nothing here is a commitment; each item gets its own brainstorm before it moves into the roadmap.
-
-**Remote access to your agents with Tailscale.** The Mac keeps running herdr and the coding agents inside it; the user should be able to reach them from wherever they are, for example from a phone with Termius over Tailscale, and keep working with their agents as if at the desk. A likely shape is one optional first-run question ("Reach this Mac's terminal from your other devices?") that installs Tailscale. To work out before it moves up:
-- What the question turns on beyond installing Tailscale (for example macOS Remote Login for SSH), and what stays a manual click in the README.
-- How the user lands back in their running herdr session when they connect remotely.
-- Whether Termius is named in the README as a suggested client, or left to the user.
-- Tailscale sign-in and account stay with the app; omamac never asks for them.
-- What this means for the "Safe with the user's files" and "Files omamac never creates or modifies" rules (`~/.ssh/**` is on that list).
-
-**PHP.** mise builds PHP from source on macOS, which needs about ten Homebrew build libraries that nothing would own, upgrade or remove. PHP comes back when there's a clean way to install it.
-
-**More dictation apps.** Superwhisper, VoiceInk and the like could join Wispr Flow (the question then becomes single choice). No criteria yet; decide when someone actually asks.
-
-**One output design for every command.** Settled in [#46](https://github.com/tunacinsoy/omamac/issues/46), and built: `lib/ui.sh` is the kit, and every command draws from it when stdout is a terminal; anywhere else (a pipe, the log, bats) it prints the plain text it always did. Every command's output is built from six blocks: a row, a heading, a sheet, a titled box, a count line, and gum's questions. Doctor becomes a sheet of checks with a "To fix" box and a "What you have" sheet. The one-liner, install and update show your answers as a sheet, then counted progress rows, then a Done box. Uninstall shows what it removes, and a failed run stops in a box with the log's last lines. Tuna's picks are 1B 2B 3B 4B 5B 6A 7B 8A 9A, and the issue holds every detail, so building it needs no more design talk. It is built after Gate B, so Gate B proves today's output first, and before v1 is tagged (Tuna, 2026-11-23). Since #54, VS Code changes theme live, so `omamac theme`'s Now row names it with Ghostty, herdr, btop and the prompt, and Next open holds only neovim.
-
-**Removing omamac itself.** v1 uninstalls one thing at a time and can't remove omamac. A later `omamac uninstall omamac` could remove the core tools, omamac's include lines, its generated files, its state and the checkout, leaving the user's optional picks as ordinary Homebrew and mise installs. This closes the v1 gap against "uninstall restores the previous state".
-
 ## Out of scope for v1
 
 - macOS system tweaks through `defaults` other than the four desktop, window and Dock settings above (Dock size, key repeat, Finder).
 - Uninstalling Apple's preinstalled apps.
 - A tiling window manager.
 - zellij or any multiplexer other than herdr.
-- Remote access (Tailscale); see "Backlog".
+- Remote access (Tailscale); see [#80](https://github.com/tunacinsoy/omamac/issues/80).
 - Intel Macs.
 - Mac App Store apps.
 - Xcode.
 - An answers file for users (unattended runs); fixtures are for tests only.
 - An "edit answers" command.
-- Removing omamac itself (its core tools, include lines, files and checkout); see "Backlog".
+- Removing omamac itself (its core tools, include lines, files and checkout); see [#86](https://github.com/tunacinsoy/omamac/issues/86).
 - Uninstalling a core tool on its own.
 - Importing saved choices from omawsl.
-- A corporate-Mac checklist, until a corporate Mac is available.
+- Company-enrolled Macs, until one is available to test on; see [#83](https://github.com/tunacinsoy/omamac/issues/83).
 
 ## Decisions log
 
-One line per decision: date, question, answer, who decided. Move the item out of Open questions or Proposed defaults when it's settled.
+One line per decision: date, question, answer, who decided. A question that's still open is a GitHub issue until it's decided here.
 
 - 2026-11-09 — Repo strategy — two independent repos, no parity contract — Tuna
 - 2026-11-14 — Voice dictation tools — offered as their own group in the app catalog — Tuna
