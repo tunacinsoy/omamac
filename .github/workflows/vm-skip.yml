@@ -3,13 +3,15 @@
 # one-liner installs, so a 30-minute VM run proves nothing. Any other file
 # posts nothing here, and test/vm.sh must still pass.
 #
-# pull_request_target runs main's copy of this file and of vm-skip.sh, so a PR
-# can't loosen the rule for itself. Nothing from the PR is run: its commits are
-# only fetched to list the changed files. A fork's PR is never skipped: outside
-# PRs get a reviewed VM run.
+# The rule is read from main's copy of vm-skip.sh, so a PR that changes it
+# doesn't loosen it for itself. Nothing from the PR is run: its commits are
+# only fetched to list the changed files. A PR that edits this workflow is
+# flagged by CI as a gate change. A fork's PR is never skipped (its token is
+# read-only anyway): outside PRs get a reviewed VM run.
+# Not pull_request_target: GitHub blocks it on public repos by default.
 name: vm-skip
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
     branches: [main]
 permissions:
