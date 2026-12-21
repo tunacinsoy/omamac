@@ -130,7 +130,9 @@ apply_all() {
   OMAMAC_STEP="writing $OMAMAC_ZSH_FILE"
   apply_zsh_file
   theme_apply
-  # A running herdr reads its new file now, not at the next theme switch.
+  OMAMAC_STEP="writing $OMAMAC_HERDR_AGY_FILE"
+  herdr_agy_write
+  # A running herdr reads its new files now, not at the next theme switch.
   herdr_reload
   OMAMAC_STEP='writing ~/.config/mise/conf.d/omamac.toml'
   languages_write_dropin
