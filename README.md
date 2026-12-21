@@ -31,11 +31,11 @@ curl -fsSL https://raw.githubusercontent.com/tunacinsoy/omamac/main/boot.sh | ba
 <table>
   <tr>
     <td width="42%"><b>A terminal that feels like home</b><br><sub>Ghostty opens straight into herdr's panes and tabs.</sub></td>
-    <td><code>Ghostty</code> <code>herdr</code> <code>lazygit</code> <code>btop</code> <code>starship</code> <code>fzf</code></td>
+    <td><code>Ghostty</code> <code>herdr</code> <code>lazygit</code> <code>btop</code> <code>starship</code> <code>fzf</code> <code>zoxide</code> <code>ripgrep</code> <code>…</code></td>
   </tr>
   <tr>
     <td><b>AI agents, side by side</b><br><sub>In the terminal, or as apps.</sub></td>
-    <td><code>Claude Code</code> <code>Codex</code> <code>Copilot CLI</code> <code>Antigravity</code> <code>opencode</code></td>
+    <td><code>Claude Code</code> <code>Codex</code> <code>Copilot CLI</code> <code>Antigravity</code> <code>opencode</code> <code>Claude</code> <code>ChatGPT</code></td>
   </tr>
   <tr>
     <td><b>Your languages, nothing else</b><br><sub>Pick what you need. Nothing is pre-ticked.</sub></td>
@@ -47,11 +47,15 @@ curl -fsSL https://raw.githubusercontent.com/tunacinsoy/omamac/main/boot.sh | ba
   </tr>
   <tr>
     <td><b>Your apps, from one list</b><br><sub>Browsers, chat, music, notes, screen recording.</sub></td>
-    <td><code>Brave</code> <code>Chrome</code> <code>Slack</code> <code>Discord</code> <code>Spotify</code> <code>Obsidian</code> <code>Raycast</code> <code>Cap</code> <code>…</code></td>
+    <td><code>Brave</code> <code>Chrome</code> <code>Slack</code> <code>Zoom</code> <code>Spotify</code> <code>Obsidian</code> <code>Raycast</code> <code>Cap</code> <code>Wispr Flow</code> <code>…</code></td>
+  </tr>
+  <tr>
+    <td><b>Your agents, from your phone</b><br><sub>SSH in over Tailscale and pick up herdr. <a href="docs/remote-access.md">How.</a></sub></td>
+    <td><code>Tailscale</code> <code>stay awake on charger</code></td>
   </tr>
   <tr>
     <td><b>Desktops that stay put</b><br><sub>One purpose per desktop, Ctrl 1–6 to jump.</sub></td>
-    <td><code>Ctrl 1–6</code> <code>no widgets</code> <code>a clean Dock</code></td>
+    <td><code>Ctrl 1–6</code> <code>no widgets</code> <code>a clean Dock</code> <code>tap to click</code></td>
   </tr>
   <tr>
     <td><b>Docker, your way</b><br><sub>Light or full.</sub></td>
@@ -66,6 +70,8 @@ curl -fsSL https://raw.githubusercontent.com/tunacinsoy/omamac/main/boot.sh | ba
     <td>🛡️ <sub>safe to try</sub></td>
   </tr>
 </table>
+
+<sub>That's a taste: see <a href="docs/install.md#what-every-mac-gets">what every Mac gets</a>, with all eight macOS settings, and <a href="docs/commands.md#omamac-install">every app and tool you can add</a>.</sub>
 
 ## See it
 

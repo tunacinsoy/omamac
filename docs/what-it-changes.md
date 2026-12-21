@@ -19,9 +19,9 @@ The apps you chose, installed with Homebrew (casks) in Applications.
 - **An app you installed by hand:** if you chose it, omamac asks "Let Homebrew take over …?" (Enter alone is no).
   - Yes keeps the app where it is, and Homebrew updates it from then on.
   - No leaves it as it is and drops it from your picks.
-- A Zoom or Google Drive you installed by hand is left alone and dropped, since Homebrew would install it again.
+- A Zoom, Google Drive or Tailscale you installed by hand is left alone and dropped, since Homebrew would install it again.
 - For an app you install by hand later, `omamac doctor` and each run show the command.
-- Zoom and Google Drive run an installer, so Homebrew asks for your password; omamac says so before "Install?" and names them at the prompt.
+- Zoom, Google Drive and Tailscale run an installer, so Homebrew asks for your password; omamac says so before "Install?" and names them at the prompt.
 - Google Drive also brings Google Docs, Sheets and Slides.
 - VS Code, Obsidian, VLC and Firefox add a command to `/opt/homebrew/bin`, such as `code`.
 

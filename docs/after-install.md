@@ -14,7 +14,7 @@ Do each once, top to bottom; skip a line that names something you didn't choose.
   - [ ] Wispr Flow: allow Microphone and Accessibility.
 - [ ] Tailscale: sign in, allow its VPN configuration, then turn on Remote Login in System Settings → General → Sharing. [Remote access](remote-access.md) covers the phone side and keeping the Mac awake.
   - [ ] Zoom: allow Camera and Microphone, and Screen Recording to share.
-- [ ] Allow App Management for Ghostty (System Settings → Privacy & Security → App Management), so `omamac update` can upgrade Ghostty, Docker Desktop and your apps, and `omamac uninstall` can remove them. Zoom and Google Drive don't need it: Homebrew changes them with your password.
+- [ ] Allow App Management for Ghostty (System Settings → Privacy & Security → App Management), so `omamac update` can upgrade Ghostty, Docker Desktop and your apps, and `omamac uninstall` can remove them. Zoom, Google Drive and Tailscale don't need it: Homebrew changes them with your password.
 - [ ] Docker Desktop: open it once to finish its setup.
 - [ ] Sign in to each coding agent and AI app the first time you use it: run `claude`, `codex`, `copilot`, `agy` or `opencode` in Ghostty, or open the app. ChatGPT's app includes Codex; Antigravity CLI is Google's successor to Gemini CLI. omamac stores no keys or logins.
 - [ ] Desktops as workspaces: make six desktops. Open Mission Control (Ctrl ↑) and click + at the top right until there are six. Ctrl 1 to Ctrl 6 then jump straight to each.
