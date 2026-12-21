@@ -53,12 +53,19 @@ source "$OMAMAC_CHECKOUT/lib/dock.sh"
 source "$OMAMAC_CHECKOUT/lib/apply.sh"
 # shellcheck source=lib/add.sh
 source "$OMAMAC_CHECKOUT/lib/add.sh"
+# shellcheck source=lib/ask.sh
+source "$OMAMAC_CHECKOUT/lib/ask.sh"
+# shellcheck source=lib/upgrades.sh
+source "$OMAMAC_CHECKOUT/lib/upgrades.sh"
 
 OMAMAC_STEP='starting'
 # Labels of apps whose upgrade was skipped on purpose; update finishes, then exits 1.
 UPDATE_NOT_UPGRADED=()
 # What this run upgraded, for the terminal look's rows and Done box.
 UPDATE_TOOLS=() UPDATE_APPS=()
+# The apps update_find found, by cask: their catalog id, and whether
+# Homebrew needs the password to upgrade them.
+declare -A UPDATE_APP_ID=() UPDATE_APP_PASSWORD=()
 
 update_failed() {
   # With set -E the trap also runs inside ( … ) and $( … ); let only the main shell speak.
@@ -85,129 +92,128 @@ update_choices() {
   settings_retire_drag
 }
 
-# update_upgrade: upgrade, by name, the installed formulas omamac installs:
-# the core, bash, gum and the chosen cloud CLIs and coding agents (full names).
-# Queries Homebrew's formula list once (full names cover both core/Docker short
-# names and tapped CLI full names).
-update_upgrade() {
-  local list out pinned_list installed=() pinned=() kept=() name ids=() chosen=() title='Upgrading your tools'
-  local -A have_short=() have_full=() is_pinned=()
-  OMAMAC_STEP='upgrading your tools'
+# update_find: what omamac installed and could upgrade, looked up in one go:
+# the installed core formulas, bash, gum, the chosen cloud CLIs and coding
+# agents, the answer's Docker formulas, Ghostty, Docker Desktop, the chosen
+# apps Homebrew manages, and the chosen languages' mise tools. Pinned formulas
+# stay where they are. Then upgrades_pick asks which to upgrade.
+update_find() {
+  local list name id cask ids=() chosen=() pinned=() formulas=() all=() kept=() clis=() apps=() tools=() t
+  local -A have_short=() have_full=() is_pinned=() label=()
+  OMAMAC_STEP='checking for updates'
   list=$("$OMAMAC_BREW_PREFIX/bin/brew" list --formula --full-name -1) || return
   while IFS= read -r name; do
     [ -z "$name" ] || { have_full[$name]=1; have_short[${name##*/}]=1; }
   done <<< "$list"
   for name in "${CORE_FORMULAS[@]}" bash gum; do
-    [ -z "${have_short[$name]:-}" ] || installed+=("$name")
+    [ -z "${have_short[$name]:-}" ] || formulas+=("$name")
   done
   mapfile -t ids < <(clis_chosen)
-  for name in "${ids[@]}"; do
-    [ -n "${CLI_FORMULA[$name]:-}" ] || continue
-    [ -z "${have_full[${CLI_FORMULA[$name]}]:-}" ] || installed+=("${CLI_FORMULA[$name]}")
+  for id in "${ids[@]}"; do
+    name=${CLI_FORMULA[$id]:-}
+    [ -n "$name" ] && [ -n "${have_full[$name]:-}" ] || continue
+    formulas+=("$name")
+    label[f:$name]=$(clis_label "$id")
   done
   # Only the answer's own Docker formulas: with none, a user's own docker is theirs.
   list=$(docker_formulas "${CHOICES[docker]:-none}")
   if [ -n "$list" ]; then
     mapfile -t chosen <<< "$list"
     for name in "${chosen[@]}"; do
-      [ -z "${have_short[$name]:-}" ] || installed+=("$name")
+      [ -z "${have_short[$name]:-}" ] || formulas+=("$name")
     done
   fi
-  # brew upgrade fails when a named formula is pinned, so leave those out.
   # brew list --pinned prints short names, so compare the last / part.
-  pinned_list=$("$OMAMAC_BREW_PREFIX/bin/brew" list --pinned)
-  [ -z "$pinned_list" ] || mapfile -t pinned <<< "$pinned_list"
+  list=$("$OMAMAC_BREW_PREFIX/bin/brew" list --pinned)
+  [ -z "$list" ] || mapfile -t pinned <<< "$list"
   for name in "${pinned[@]}"; do is_pinned[$name]=1; done
-  list=("${installed[@]}")
-  installed=()
-  for name in "${list[@]}"; do
-    if [ -n "${is_pinned[${name##*/}]:-}" ]; then kept+=("$name"); else installed+=("$name"); fi
+  all=("${formulas[@]}")
+  formulas=()
+  for name in "${all[@]}"; do
+    if [ -n "${is_pinned[${name##*/}]:-}" ]; then kept+=("$name"); else formulas+=("$name"); fi
   done
   [ "${#kept[@]}" -eq 0 ] || ui_info "Kept ${kept[*]} at the pinned version."
-  # A bare brew upgrade would upgrade everything the user has.
-  [ "${#installed[@]}" -gt 0 ] || return 0
-  # The terminal look names what is upgraded, on the live row and the ✓ row;
-  # brew outdated exits 1 when it lists any.
-  if ui_term; then
-    out=$("$OMAMAC_BREW_PREFIX/bin/brew" outdated --formula --quiet "${installed[@]}" 2>>"$OMAMAC_LOG") || true
-    title='Checking your tools'
-    if [ -n "$out" ]; then
-      mapfile -t chosen <<< "$out"
-      chosen=("${chosen[@]##*/}")
-      UPDATE_TOOLS+=("${chosen[@]}")
-      title="Upgrading $(clis_join "${chosen[@]}")"
-    fi
-  fi
-  ui_run_download closed "$title" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade "${installed[@]}"
-}
-
-# update_upgrade_casks: the chosen CLIs that are casks and installed, in one
-# greedy call, as casks update themselves and brew would otherwise skip them.
-update_upgrade_casks() {
-  local ids=() id list casks=() names=() title='Upgrading the CLIs that are casks'
-  mapfile -t ids < <(clis_chosen)
-  OMAMAC_STEP='upgrading the CLI casks'
+  # The CLIs that are casks, when installed.
+  chosen=()
   for id in "${ids[@]}"; do
-    [ -z "${CLI_CASK[$id]:-}" ] || casks+=("$id")
+    [ -z "${CLI_CASK[$id]:-}" ] || chosen+=("$id")
   done
-  [ "${#casks[@]}" -gt 0 ] || return 0
-  core_casks_load || return
-  list=$(clis_where installed "${casks[@]}") || return
-  [ -n "$list" ] || return 0
-  mapfile -t casks <<< "$list"
-  for id in "${casks[@]}"; do names+=("${CLI_CASK[$id]}"); done
-  if ui_term; then
-    list=$("$OMAMAC_BREW_PREFIX/bin/brew" outdated --cask --greedy --quiet "${names[@]}" 2>>"$OMAMAC_LOG") || true
-    title="Checking $(clis_join "${names[@]}")"
+  if [ "${#chosen[@]}" -gt 0 ]; then
+    core_casks_load || return
+    list=$(clis_where installed "${chosen[@]}") || return
     if [ -n "$list" ]; then
-      mapfile -t casks <<< "$list"
-      UPDATE_TOOLS+=("${casks[@]}")
-      title="Upgrading $(clis_join "${casks[@]}")"
+      mapfile -t chosen <<< "$list"
+      for id in "${chosen[@]}"; do
+        clis+=("${CLI_CASK[$id]}")
+        label[c:${CLI_CASK[$id]}]=$(clis_label "$id")
+      done
     fi
   fi
-  ui_run_download closed "$title" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade --cask --greedy "${names[@]}"
+  # The apps Homebrew manages: an app put in by hand is the user's.
+  UPDATE_APP_ID=() UPDATE_APP_PASSWORD=()
+  label[a:ghostty]=Ghostty
+  chosen=(ghostty)
+  if [ "${CHOICES[docker]:-}" = docker-desktop ]; then
+    label[a:docker-desktop]=$(question_label docker docker-desktop)
+    UPDATE_APP_PASSWORD[docker-desktop]=yes
+    UPDATE_APP_ID[docker-desktop]=docker-desktop
+    chosen+=(docker-desktop)
+  fi
+  while IFS= read -r id; do
+    cask=${APP_CASK[$id]}
+    chosen+=("$cask")
+    UPDATE_APP_ID[$cask]=$id
+    label[a:$cask]=$(apps_label "$id")
+    UPDATE_APP_PASSWORD[$cask]=${APP_PASSWORD[$id]}
+  done < <(apps_chosen)
+  for cask in "${chosen[@]}"; do
+    _core_cask_state "$cask" || return
+    [ "$REPLY" != brew ] || apps+=("$cask")
+  done
+  read -ra ids <<< "${CHOICES[languages]:-}"
+  for id in "${ids[@]}"; do
+    read -ra t <<< "${LANGUAGE_TOOLS[$id]}"
+    tools+=("${t[@]}")
+  done
+  upgrades_find ${formulas[@]+"${formulas[@]}"} -- ${clis[@]+"${clis[@]}"} -- ${apps[@]+"${apps[@]}"} -- ${tools[@]+"${tools[@]}"}
+  for name in "${!label[@]}"; do upgrades_label_set "$name" "${label[$name]}"; done
 }
 
-# update_upgrade_apps: upgrade the apps Homebrew manages and lists as outdated:
-# Ghostty, Docker Desktop (when chosen) and the chosen apps. Homebrew replaces
-# the app, which needs App Management; without it, skip only that app, say how
-# to fix it, and let update_main finish and exit 1. The password apps share one
-# call, so Homebrew asks once. Every upgrade runs in the open: it runs the old
-# version's uninstall steps, which ask for the password for some casks (Discord, Dropbox).
+# update_upgrade: the ticked formulas, by name, in one call.
+update_upgrade() {
+  local picked=()
+  mapfile -t picked < <(upgrades_picked f)
+  [ "${#picked[@]}" -gt 0 ] || return 0
+  OMAMAC_STEP='upgrading your tools'
+  UPDATE_TOOLS+=("${picked[@]##*/}")
+  ui_run_download closed "Upgrading $(clis_join "${picked[@]##*/}")" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade "${picked[@]}"
+}
+
+# update_upgrade_casks: the ticked CLIs that are casks, in one greedy call,
+# as casks update themselves and brew would otherwise skip them.
+update_upgrade_casks() {
+  local picked=()
+  mapfile -t picked < <(upgrades_picked c)
+  [ "${#picked[@]}" -gt 0 ] || return 0
+  OMAMAC_STEP='upgrading the CLI casks'
+  UPDATE_TOOLS+=("${picked[@]}")
+  ui_run_download closed "Upgrading $(clis_join "${picked[@]}")" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade --cask --greedy "${picked[@]}"
+}
+
+# update_upgrade_apps: the ticked apps. Homebrew replaces the app, which needs
+# App Management; without it, skip only that app, say how to fix it, and let
+# update_main finish and exit 1. The password apps share one call, so Homebrew
+# asks once. Every upgrade runs in the open: it runs the old version's
+# uninstall steps, which ask for the password for some casks (Discord, Dropbox).
 update_upgrade_apps() {
-  local id cask out label app status
-  local order=(ghostty) casks=() outdated=() pids=() pcasks=()
-  local -A label_of=() password_of=() id_of=()
+  local id cask label app status picked=() pids=() pcasks=()
+  mapfile -t picked < <(upgrades_picked a)
+  [ "${#picked[@]}" -gt 0 ] || return 0
   OMAMAC_STEP='upgrading your apps'
-  label_of[ghostty]=Ghostty
-  [ "${CHOICES[docker]:-}" != docker-desktop ] || {
-    label_of[docker-desktop]=$(question_label docker docker-desktop)
-    password_of[docker-desktop]=yes
-    id_of[docker-desktop]=docker-desktop
-    order+=(docker-desktop)
-  }
-  while IFS= read -r id; do
-    order+=("${APP_CASK[$id]}")
-    id_of[${APP_CASK[$id]}]=$id
-    label_of[${APP_CASK[$id]}]=$(apps_label "$id")
-    password_of[${APP_CASK[$id]}]=${APP_PASSWORD[$id]}
-  done < <(apps_chosen)
-  for cask in "${order[@]}"; do
-    _core_cask_state "$cask" || return
-    [ "$REPLY" != brew ] || casks+=("$cask")
-  done
-  [ "${#casks[@]}" -gt 0 ] || return 0
-  # No --greedy: apps update themselves, and --greedy would compare only
-  # Homebrew's own record, so update would call them outdated forever.
-  # brew outdated exits 1 when a named cask is outdated; the output says which.
-  out=$("$OMAMAC_BREW_PREFIX/bin/brew" outdated --cask --quiet "${casks[@]}") || true
-  [ -n "$out" ] || return 0
-  mapfile -t outdated <<< "$out"
-  for cask in "${outdated[@]}"; do
-    label=${label_of[$cask]:-}
-    [ -n "$label" ] || continue
+  for cask in "${picked[@]}"; do
+    label=${UPGRADE_LABEL[a:$cask]}
     app="$OMAMAC_APPLICATIONS/${CASK_APP[$cask]}"
-    id=${id_of[$cask]:-} status=0
+    id=${UPDATE_APP_ID[$cask]:-} status=0
     # An installer-package app (password=yes) is root-owned, so the write test
     # can't reach it; Homebrew upgrades it with sudo. Docker.app is the user's.
     if [ -z "$id" ] || [ "${APP_PASSWORD[$id]:-}" != yes ]; then
@@ -215,8 +221,8 @@ update_upgrade_apps() {
     fi
     case $status in
       0)
-        if [ "${password_of[$cask]:-}" = yes ]; then
-          pids+=("${id_of[$cask]}") pcasks+=("$cask")
+        if [ "${UPDATE_APP_PASSWORD[$cask]:-}" = yes ]; then
+          pids+=("$id") pcasks+=("$cask")
         else
           OMAMAC_STEP="upgrading $label"
           ui_run_download open "Upgrading $label" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade --cask "$cask"
@@ -242,21 +248,17 @@ update_upgrade_apps() {
   UPDATE_APPS+=("$label")
 }
 
-# update_upgrade_languages: the chosen languages to their newest versions, old
-# ones pruned, then the rails gem.
+# update_upgrade_languages: the ticked languages' tools to their newest
+# versions, their old versions pruned, then the rails gem when ruby was ticked.
 update_upgrade_languages() {
-  local ids=() id tools=() t
-  read -ra ids <<< "${CHOICES[languages]:-}"
-  [ "${#ids[@]}" -gt 0 ] || return 0
+  local tools=()
+  mapfile -t tools < <(upgrades_picked l)
+  [ "${#tools[@]}" -gt 0 ] || return 0
   OMAMAC_STEP='upgrading your languages'
-  for id in "${ids[@]}"; do
-    read -ra t <<< "${LANGUAGE_TOOLS[$id]}"
-    tools+=("${t[@]}")
-  done
-  (cd "$HOME" && ui_run "Upgrading your languages" "$OMAMAC_BREW_PREFIX/bin/mise" upgrade "${tools[@]}")
-  # Prune may ask before removing each old version; choosing update is the yes.
+  (cd "$HOME" && ui_run "Upgrading $(clis_join "${tools[@]}")" "$OMAMAC_BREW_PREFIX/bin/mise" upgrade "${tools[@]}")
+  # Prune may ask before removing each old version; ticking it is the yes.
   (cd "$HOME" && MISE_YES=1 ui_run "Removing old language versions" "$OMAMAC_BREW_PREFIX/bin/mise" prune --tools "${tools[@]}")
-  if [[ " ${ids[*]} " == *" ruby "* ]]; then languages_rails; fi
+  if [[ " ${tools[*]} " == *" ruby "* ]]; then languages_rails; fi
 }
 
 # update_new_questions: name each question with no answer yet. Update asks
@@ -270,13 +272,19 @@ update_new_questions() {
 }
 
 # update_done_or <list…>: the list joined, or "nothing outdated".
-update_done_or() { if [ "$#" -eq 0 ]; then echo "nothing outdated"; else clis_join "$@"; fi; }
+# "nothing" when the user left everything outdated as it is.
+update_done_or() {
+  if [ "$#" -gt 0 ]; then clis_join "$@"
+  elif [ "${#UPGRADE_LEFT[@]}" -gt 0 ]; then echo nothing
+  else echo "nothing outdated"; fi
+}
 
 # update_summary_box: the terminal look's end. A green Done box with what was
 # upgraded; when an app couldn't be, a yellow To fix box naming it. Exits 1 then.
 update_summary_box() {
   local rows=() all=("${UPDATE_TOOLS[@]}" "${UPDATE_APPS[@]}")
   [ "${#DOCKER_NOTES[@]}" -eq 0 ] || rows+=("Docker"$'\t'"${DOCKER_NOTES[*]}")
+  [ "${#UPGRADE_LEFT[@]}" -eq 0 ] || rows+=("Left as is"$'\t'"$(clis_join "${UPGRADE_LEFT[@]}")")
   rows+=("Log"$'\t'"${OMAMAC_LOG/#"$HOME"/\~}")
   if [ "${#UPDATE_NOT_UPGRADED[@]}" -gt 0 ]; then
     ui_titled warn "To fix" "Not upgraded"$'\t'"$(clis_join "${UPDATE_NOT_UPGRADED[@]}")" \
@@ -300,6 +308,9 @@ update_main() {
     if [ -n "${OMAMAC_PULLED:-}" ]; then ui_stage omamac; ui_stage_done "$OMAMAC_PULLED"; fi
   fi
   apply_all
+  # Nothing upgrades unless the user ticks it: a new release can be a bad one.
+  update_find
+  upgrades_pick
   ui_stage "Tool upgrades"
   update_upgrade
   update_upgrade_casks
@@ -314,6 +325,7 @@ update_main() {
   # Its ℹ rows come before the summary box, in either look.
   update_new_questions
   if ui_term; then update_summary_box; return; fi
+  [ "${#UPGRADE_LEFT[@]}" -eq 0 ] || ui_info "Left as is: $(clis_join "${UPGRADE_LEFT[@]}")."
   # This run may be the one that started colima's service, as install would have.
   local notes=()
   [ "${#DOCKER_NOTES[@]}" -eq 0 ] || notes=("" "${DOCKER_NOTES[@]}" "")
@@ -323,6 +335,10 @@ update_main() {
     [ "${#UPDATE_NOT_UPGRADED[@]}" -eq 1 ] || verb=are
     ui_box "✗ Everything else is up to date. $names $verb not." "${notes[@]}" "Log: $OMAMAC_LOG" >&2
     exit 1
+  fi
+  if [ "${#UPGRADE_LEFT[@]}" -gt 0 ]; then
+    ui_box "omamac is up to date, and so is what you picked." "${notes[@]}" "Log: $OMAMAC_LOG"
+    return
   fi
   ui_box "omamac and your tools are up to date." "${notes[@]}" "Log: $OMAMAC_LOG"
 }

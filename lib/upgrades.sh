@@ -58,13 +58,20 @@ _upgrades_brew() {
     ui_info "Couldn't check your $what for updates."
     return 0
   fi
-  # A pinned formula is left out of the JSON above, so it counts as current.
+  # Rows in the order they were named. A pinned formula is left out of the
+  # JSON above, so it counts as current.
+  local -A seen=()
   while IFS=$'\t' read -r name current latest; do
     [ -n "$name" ] || continue
     item=${key_of[$name]:-${key_of[${name##*/}]:-}}
     [ -n "$item" ] || continue
-    ! _upgrades_add "$item" "$current" "$latest" || found=$((found + 1))
+    seen[$item]=$current$'\t'$latest
   done <<< "$out"
+  for name in "${names[@]}"; do
+    item=${key_of[$name]}
+    [ -n "${seen[$item]:-}" ] || continue
+    ! _upgrades_add "$item" "${seen[$item]%%$'\t'*}" "${seen[$item]#*$'\t'}" || found=$((found + 1))
+  done
   UPGRADE_UP_TO_DATE=$((UPGRADE_UP_TO_DATE + ${#names[@]} - found))
 }
 
@@ -122,4 +129,43 @@ upgrades_find() {
 # the formula's or cask's own.
 upgrades_label_set() {
   [ -z "${UPGRADE_LATEST[$1]:-}" ] || UPGRADE_LABEL[$1]=$2
+}
+
+# The keys the user ticked, and the labels of the rows left as they are.
+declare -gA UPGRADE_PICKED=()
+UPGRADE_LEFT=()
+
+# upgrades_pick: one list of the outdated rows, nothing ticked, read from the
+# terminal; fills UPGRADE_PICKED and UPGRADE_LEFT. No rows: no list. Esc or
+# Ctrl-C stops the run (lib/ask.sh), before anything is upgraded.
+upgrades_pick() {
+  local key width=0 header='Pick what to update:' out status=0 options=()
+  UPGRADE_PICKED=() UPGRADE_LEFT=()
+  [ "${#UPGRADE_ROWS[@]}" -gt 0 ] || return 0
+  for key in "${UPGRADE_ROWS[@]}"; do
+    [ "${#UPGRADE_LABEL[$key]}" -le "$width" ] || width=${#UPGRADE_LABEL[$key]}
+  done
+  for key in "${UPGRADE_ROWS[@]}"; do
+    options+=("$(printf '%-*s  %s → %s' "$width" "${UPGRADE_LABEL[$key]}" "${UPGRADE_CURRENT[$key]}" "${UPGRADE_LATEST[$key]}"):$key")
+  done
+  [ "$UPGRADE_UP_TO_DATE" -eq 0 ] || header="$UPGRADE_UP_TO_DATE up to date. $header"
+  out=$("$UI_GUM" choose --no-limit --header "$header" --label-delimiter=: "${options[@]}" < "$OMAMAC_TTY") || status=$?
+  ask_choose_stopped "$status"
+  [ "$status" -eq 0 ] || ask_broken "what to update"
+  while IFS= read -r key; do
+    [ -z "$key" ] || UPGRADE_PICKED[$key]=1
+  done <<< "$out"
+  for key in "${UPGRADE_ROWS[@]}"; do
+    [ -n "${UPGRADE_PICKED[$key]:-}" ] || UPGRADE_LEFT+=("${UPGRADE_LABEL[$key]}")
+  done
+}
+
+# upgrades_picked <f|c|a|l>: the ticked names of one kind, one per line, in
+# list order.
+upgrades_picked() {
+  local key
+  for key in ${UPGRADE_ROWS[@]+"${UPGRADE_ROWS[@]}"}; do
+    [ "${key%%:*}" = "$1" ] && [ -n "${UPGRADE_PICKED[$key]:-}" ] || continue
+    printf '%s\n' "${key#*:}"
+  done
 }

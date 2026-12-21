@@ -34,6 +34,13 @@ commit_all() {
   git -C "$1" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m "$2"
 }
 
+# formulas_outdated [<extra>…]: every installed formula is outdated (1.0 → 2.0),
+# plus the extra names; the update list then ticks everything.
+formulas_outdated() {
+  { ls "$OMAMAC_TEST_BREW_PREFIX/Cellar"; printf '%s\n' "$@"; } >> "$OMAMAC_TEST_BREW_PREFIX/outdated"
+  gum_answers all
+}
+
 # update: omamac update, only ever in the sandbox, never on the real Mac.
 update() {
   if [ -z "${BATS_TEST_TMPDIR:-}" ] || [[ $HOME != "$BATS_TEST_TMPDIR"/* ]]; then
@@ -93,6 +100,7 @@ snapshot() {
 @test "upgrades only omamac's formulas, by name" {
   "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install wget  # the user's own
   : > "$STUB_LOG"
+  formulas_outdated
   run update
   [ "$status" -eq 0 ]
   [ "$(grep '^brew upgrade' "$STUB_LOG")" = "brew upgrade $OMAMAC_FORMULAS" ]
@@ -100,6 +108,7 @@ snapshot() {
 
 @test "a pinned core formula is left out of the upgrade" {
   echo neovim > "$OMAMAC_TEST_BREW_PREFIX/pinned"
+  formulas_outdated
   run update
   [ "$status" -eq 0 ]
   [[ "$output" == *"Kept neovim at the pinned version."* ]]
@@ -123,6 +132,7 @@ snapshot() {
 
 @test "a removed core formula comes back first" {
   rm -rf "${OMAMAC_TEST_BREW_PREFIX:?}/Cellar/eza"
+  formulas_outdated eza
   run update
   [ "$status" -eq 0 ]
   install_line=$(grep -n '^brew install eza$' "$STUB_LOG" | cut -d: -f1)
@@ -169,6 +179,7 @@ choose() { sed -i '' "s/^$1=.*/$1=$2/" "$CHOICES_FILE"; }
 
 @test "upgrades chosen cloud formulas by full name" {
   choose cloud_clis 'terraform gh'
+  formulas_outdated gh terraform
   run update
   [ "$status" -eq 0 ]
   [ "$(grep '^brew upgrade' "$STUB_LOG")" = "brew upgrade $OMAMAC_FORMULAS gh hashicorp/tap/terraform" ]
@@ -185,6 +196,7 @@ choose() { sed -i '' "s/^$1=.*/$1=$2/" "$CHOICES_FILE"; }
 
 @test "gcloud: one greedy cask upgrade" {
   choose cloud_clis 'gcloud'
+  formulas_outdated gcloud-cli
   run update
   [ "$status" -eq 0 ]
   [ "$(grep -c '^brew upgrade --cask' "$STUB_LOG")" -eq 1 ]
@@ -193,6 +205,7 @@ choose() { sed -i '' "s/^$1=.*/$1=$2/" "$CHOICES_FILE"; }
 
 @test "azure and gcloud: both casks in one greedy call" {
   choose cloud_clis 'azure gcloud'
+  formulas_outdated azure-cli gcloud-cli
   run update
   [ "$status" -eq 0 ]
   [ "$(grep -c '^brew upgrade --cask' "$STUB_LOG")" -eq 1 ]
@@ -205,6 +218,7 @@ choose() { sed -i '' "s/^$1=.*/$1=$2/" "$CHOICES_FILE"; }
   choose cloud_clis 'gcloud gh'
   choose coding_agents 'claude-code opencode antigravity-cli'
   : > "$STUB_LOG"
+  formulas_outdated gcloud-cli claude-code antigravity-cli
   run update
   [ "$status" -eq 0 ]
   [ "$(grep '^brew upgrade' "$STUB_LOG" | grep -v -- --cask)" = "brew upgrade $OMAMAC_FORMULAS gh opencode" ]
@@ -221,6 +235,8 @@ choose() { sed -i '' "s/^$1=.*/$1=$2/" "$CHOICES_FILE"; }
 
 @test "languages: mise upgrade, prune, then rails" {
   choose languages 'ruby go'
+  echo '{"ruby":{"current":"3.3","latest":"3.4"},"go":{"current":"1.24","latest":"1.25"}}' > "$OMAMAC_TEST_BREW_PREFIX/mise-outdated.json"
+  gum_answers all
   run update
   [ "$status" -eq 0 ]
   up=$(grep -n '^mise upgrade ruby go$' "$STUB_LOG" | cut -d: -f1)
@@ -233,6 +249,8 @@ choose() { sed -i '' "s/^$1=.*/$1=$2/" "$CHOICES_FILE"; }
 
 @test "elixir upgrades both its tools" {
   choose languages 'elixir'
+  echo '{"erlang":{"current":"27","latest":"28"},"elixir":{"current":"1.18","latest":"1.19"}}' > "$OMAMAC_TEST_BREW_PREFIX/mise-outdated.json"
+  gum_answers all
   run update
   [ "$status" -eq 0 ]
   grep -qx 'mise upgrade erlang elixir' "$STUB_LOG"
@@ -322,6 +340,8 @@ choose() { sed -i '' "s/^$1=.*/$1=$2/" "$CHOICES_FILE"; }
 
 @test "a failure inside a subshell says omamac stopped once" {
   choose languages go
+  echo '{"go":{"current":"1.24","latest":"1.25"}}' > "$OMAMAC_TEST_BREW_PREFIX/mise-outdated.json"
+  gum_answers all
   T_MISE_UPGRADE_FAIL=1 run update
   [ "$status" -eq 1 ]
   [[ "$output" == *"omamac stopped while upgrading your languages."* ]]
@@ -361,17 +381,18 @@ ghostty_outdated() { echo ghostty > "$OMAMAC_TEST_BREW_PREFIX/outdated"; }
   ghostty_outdated
   run update
   [ "$status" -eq 0 ]
-  run ! grep -q '^brew outdated' "$STUB_LOG"
+  run ! grep -q '^brew outdated.*ghostty' "$STUB_LOG"
   run ! grep -q '^brew upgrade --cask' "$STUB_LOG"
 }
 
 @test "Ghostty outdated and allowed: upgraded, without --greedy" {
   ghostty_app
   ghostty_outdated
+  gum_answers all
   run update
   [ "$status" -eq 0 ]
   grep -qx 'brew upgrade --cask ghostty' "$STUB_LOG"
-  grep -qx 'brew outdated --cask --quiet ghostty' "$STUB_LOG"
+  grep -qx 'brew outdated --json=v2 ghostty' "$STUB_LOG"
   run ! grep -q 'greedy.*ghostty' "$STUB_LOG"
   [ ! -e "$OMAMAC_TEST_APPLICATIONS/Ghostty.app/.omamac-write-test" ]
 }
@@ -381,6 +402,7 @@ ghostty_outdated() { echo ghostty > "$OMAMAC_TEST_BREW_PREFIX/outdated"; }
   ghostty_outdated
   deny_app_management
   stub open
+  formulas_outdated
   run update
   [ "$status" -eq 1 ]
   # Check the output first: a later run replaces it.
@@ -398,6 +420,8 @@ ghostty_outdated() { echo ghostty > "$OMAMAC_TEST_BREW_PREFIX/outdated"; }
   ghostty_outdated
   deny_app_management
   stub open
+  formulas_outdated gcloud-cli
+  echo '{"go":{"current":"1.24","latest":"1.25"}}' > "$OMAMAC_TEST_BREW_PREFIX/mise-outdated.json"
   run update
   [ "$status" -eq 1 ]
   grep -qx 'brew upgrade --cask --greedy gcloud-cli' "$STUB_LOG"
@@ -413,6 +437,7 @@ ghostty_outdated() { echo ghostty > "$OMAMAC_TEST_BREW_PREFIX/outdated"; }
   : > "$OMAMAC_TEST_BREW_PREFIX/services/colima"
   : > "$HOME/.local/state/omamac/colima-service"
   : > "$STUB_LOG"
+  formulas_outdated lazydocker
   run update
   [ "$status" -eq 0 ]
   [ "$(grep '^brew upgrade' "$STUB_LOG")" = "brew upgrade $OMAMAC_FORMULAS colima docker docker-compose docker-buildx lazydocker" ]
@@ -434,6 +459,7 @@ ghostty_outdated() { echo ghostty > "$OMAMAC_TEST_BREW_PREFIX/outdated"; }
   choose docker none
   "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install docker
   : > "$STUB_LOG"
+  formulas_outdated
   run update
   [ "$status" -eq 0 ]
   [ "$(grep '^brew upgrade' "$STUB_LOG")" = "brew upgrade $OMAMAC_FORMULAS" ]
@@ -449,6 +475,7 @@ desktop_installed() {
 
 @test "update upgrades lazydocker by name for Docker Desktop" {
   desktop_installed
+  formulas_outdated
   run update
   [ "$status" -eq 0 ]
   [ "$(grep '^brew upgrade' "$STUB_LOG")" = "brew upgrade $OMAMAC_FORMULAS lazydocker" ]
@@ -457,9 +484,10 @@ desktop_installed() {
 @test "Docker Desktop outdated and allowed: upgraded in the open" {
   desktop_installed
   echo docker-desktop > "$OMAMAC_TEST_BREW_PREFIX/outdated"
+  gum_answers all
   run update
   [ "$status" -eq 0 ]
-  grep -qx 'brew outdated --cask --quiet ghostty docker-desktop' "$STUB_LOG"
+  grep -qx 'brew outdated --json=v2 ghostty docker-desktop' "$STUB_LOG"
   grep -qx 'brew upgrade --cask docker-desktop' "$STUB_LOG"
   [[ "$output" == *"Upgrading Docker Desktop"* ]]
   [[ "$output" != *"Homebrew asks for your password"* ]]
@@ -499,6 +527,7 @@ desktop_installed() {
   desktop_installed
   echo docker-desktop > "$OMAMAC_TEST_BREW_PREFIX/outdated"
   export T_BREW_UPGRADE_FAIL=1
+  gum_answers all
   run update
   [ "$status" -ne 0 ]
   [[ "$output" == *"Log: $OMAMAC_LOG"* ]]
@@ -511,6 +540,7 @@ desktop_installed() {
   printf 'ghostty\ndocker-desktop\n' > "$OMAMAC_TEST_BREW_PREFIX/outdated"
   deny_app_management
   stub open
+  formulas_outdated
   run update
   [ "$status" -eq 1 ]
   [[ "$output" == *"Ghostty, Docker Desktop are not"* ]]
@@ -539,10 +569,11 @@ app_installed() {
   "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install --cask zoom
   : > "$STUB_LOG"
   echo vlc > "$OMAMAC_TEST_BREW_PREFIX/outdated"
+  gum_answers all
   run update
   [ "$status" -eq 0 ]
-  [ "$(grep -c '^brew outdated' "$STUB_LOG")" -eq 1 ]
-  grep -qx 'brew outdated --cask --quiet ghostty zoom vlc' "$STUB_LOG"
+  [ "$(grep -c '^brew outdated --json=v2 ghostty' "$STUB_LOG")" -eq 1 ]
+  grep -qx 'brew outdated --json=v2 ghostty zoom vlc' "$STUB_LOG"
   grep -qx 'brew upgrade --cask vlc' "$STUB_LOG"
   run ! grep -q '^brew upgrade --cask.*\(zoom\|ghostty\)' "$STUB_LOG"
   run ! grep -q 'greedy.*vlc' "$STUB_LOG"
@@ -552,6 +583,7 @@ app_installed() {
   app_installed vlc
   ghostty_app
   printf 'ghostty\nvlc\n' > "$OMAMAC_TEST_BREW_PREFIX/outdated"
+  gum_answers all
   run update
   [ "$status" -eq 0 ]
   [[ "$output" != *"password"* ]]
@@ -569,6 +601,7 @@ app_installed() {
   stub open
   # Only VLC's folder refuses.
   stub touch 'case "$1" in *VLC.app/.omamac-write-test) echo "touch: $1: Operation not permitted" >&2; exit 1 ;; esac; exec /usr/bin/touch "$@"'
+  gum_answers all
   run update
   [ "$status" -eq 1 ]
   [[ "$output" == *"VLC is not."* ]]
@@ -585,6 +618,7 @@ app_installed() {
   printf 'ghostty\nvlc\nzoom\n' > "$OMAMAC_TEST_BREW_PREFIX/outdated"
   deny_app_management
   stub open
+  gum_answers all
   run update
   [ "$status" -eq 1 ]
   [[ "$output" == *"Ghostty, VLC are not."* ]]
@@ -598,6 +632,7 @@ app_installed() {
   printf 'zoom\ndocker-desktop\n' > "$OMAMAC_TEST_BREW_PREFIX/outdated"
   # Zoom's installer package leaves the app owned by root.
   stub touch 'case "$1" in *zoom.us.app/.omamac-write-test) echo "touch: $1: Permission denied" >&2; exit 1 ;; esac; exec /usr/bin/touch "$@"'
+  gum_answers all
   run update
   [ "$status" -eq 0 ]
   run ! grep -q '^touch .*zoom.us.app' "$STUB_LOG"
@@ -610,6 +645,7 @@ app_installed() {
   choose apps_communication zoom
   "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install --cask zoom
   printf 'zoom\ndocker-desktop\n' > "$OMAMAC_TEST_BREW_PREFIX/outdated"
+  gum_answers all
   run update
   [ "$status" -eq 0 ]
   [ "$(grep -c '^brew upgrade --cask' "$STUB_LOG")" -eq 1 ]
@@ -650,6 +686,7 @@ shown() { printf '%s\n' "$output" | uncoloured; }
   commit_all "$ORIGIN" two
   echo herdr > "$OMAMAC_TEST_BREW_PREFIX/outdated"
   terminal_look
+  gum_answers all
   run update
   [ "$status" -eq 0 ]
   [ "$(shown | grep -E '^[0-9]/[0-9] ')" = "1/7 ✓ omamac          pulled 2 commits
@@ -663,7 +700,7 @@ shown() { printf '%s\n' "$output" | uncoloured; }
   [[ "$(shown)" == *"│ Upgraded  herdr "*"│ Log       ~/.local/state/omamac/logs/"* ]]
   [ "$(shown | widest)" -le 80 ]
   # The upgrade itself is the same call.
-  grep -q '^brew upgrade starship ' "$STUB_LOG"
+  grep -qx 'brew upgrade herdr' "$STUB_LOG"
 }
 
 @test "terminal look: the tools row names the tools it upgrades" {
@@ -672,6 +709,7 @@ shown() { printf '%s\n' "$output" | uncoloured; }
   choose coding_agents claude-code
   printf 'herdr\nclaude-code\n' > "$OMAMAC_TEST_BREW_PREFIX/outdated"
   terminal_look
+  gum_answers all
   T_BREW_UPGRADE_SLEEP=0.5 run update
   [ "$status" -eq 0 ]
   [[ "$(drawn)" == *"Tool upgrades    Upgrading herdr"* ]]
@@ -680,25 +718,26 @@ shown() { printf '%s\n' "$output" | uncoloured; }
   [[ "$(drawn)" != *"that are casks"* ]]
 }
 
-@test "terminal look: nothing outdated, the tools row says it checks" {
+@test "terminal look: nothing outdated, no list, and the tools row says so" {
   "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install --cask gcloud-cli claude-code
   choose cloud_clis gcloud
   choose coding_agents claude-code
   terminal_look
   T_BREW_UPGRADE_SLEEP=0.5 run update
   [ "$status" -eq 0 ]
-  [[ "$(drawn)" == *"Tool upgrades    Checking your tools"* ]]
-  [[ "$(drawn)" == *"Tool upgrades    Checking gcloud-cli, claude-code"* ]]
+  shown | grep -qE '^[0-9]/[0-9] ✓ Tool upgrades   nothing outdated$'
+  run ! grep -q '^gum choose' "$STUB_LOG"
 }
 
 @test "plain text: the tools steps keep their titles" {
   "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install --cask gcloud-cli
   choose cloud_clis gcloud
   echo herdr > "$OMAMAC_TEST_BREW_PREFIX/outdated"
+  formulas_outdated gcloud-cli
   run update
   [ "$status" -eq 0 ]
-  grep -q -- '--title Upgrading your tools -- ' "$STUB_LOG"
-  grep -q -- '--title Upgrading the CLIs that are casks -- ' "$STUB_LOG"
+  grep -q -- '--title Upgrading starship, ' "$STUB_LOG"
+  grep -q -- '--title Upgrading gcloud-cli -- ' "$STUB_LOG"
 }
 
 @test "terminal look: nothing new to pull, and the languages get their stage" {
@@ -717,6 +756,7 @@ shown() { printf '%s\n' "$output" | uncoloured; }
   deny_app_management
   stub open
   terminal_look
+  gum_answers all
   run update
   [ "$status" -eq 1 ]
   [[ "$(shown)" == *"✗ Ghostty has an update, but macOS won't let your terminal change apps."* ]]
@@ -739,6 +779,7 @@ shown() { printf '%s\n' "$output" | uncoloured; }
   ghostty_app
   ghostty_outdated
   terminal_look
+  gum_answers all
   T_BREW_DOWNLOAD_MIB=4 run update
   [ "$status" -eq 0 ]
   [[ "$(drawn)" == *"App upgrades     Upgrading Ghostty · 4.0 MB"* ]]
@@ -752,4 +793,102 @@ shown() { printf '%s\n' "$output" | uncoloured; }
   run update
   [ "$status" -eq 0 ]
   grep -qx 'herdr server reload-config' "$STUB_LOG"
+}
+
+# --- The update list: only what the user ticks is upgraded.
+
+# outdated <line>…: what Homebrew calls outdated, "name [current latest]" each.
+outdated() { printf '%s\n' "$@" > "$OMAMAC_TEST_BREW_PREFIX/outdated"; }
+
+@test "list: nothing outdated, no list and no upgrade" {
+  run update
+  [ "$status" -eq 0 ]
+  run ! grep -q '^gum choose' "$STUB_LOG"
+  run ! grep -q '^brew upgrade' "$STUB_LOG"
+}
+
+@test "list: nothing ticked, nothing upgraded, and it says what was left" {
+  outdated 'lazygit 0.44.1 0.45.0'
+  gum_answers ''
+  run update
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Left as is: lazygit."* ]]
+  run ! grep -q '^brew upgrade' "$STUB_LOG"
+}
+
+@test "list: only the ticked formula upgrades" {
+  outdated 'lazygit 0.44.1 0.45.0' 'fzf 0.60 0.61'
+  gum_answers 'f:lazygit'
+  run update
+  [ "$status" -eq 0 ]
+  [ "$(grep '^brew upgrade' "$STUB_LOG")" = "brew upgrade lazygit" ]
+  [[ "$output" == *"Left as is: fzf."* ]]
+}
+
+@test "list: rows show the versions, nothing starts ticked, current ones are counted" {
+  outdated 'lazygit 0.44.1 0.45.0'
+  gum_answers ''
+  run update
+  [ "$status" -eq 0 ]
+  line=$(grep '^gum choose' "$STUB_LOG")
+  [[ "$line" == *"--no-limit"* ]]
+  [[ "$line" != *"--selected"* ]]
+  [[ "$line" == *"--header 16 up to date. Pick what to update:"* ]]
+  [[ "$line" == *"lazygit  0.44.1 → 0.45.0:f:lazygit"* ]]
+}
+
+@test "list: Esc stops the run and upgrades nothing" {
+  outdated 'lazygit 0.44.1 0.45.0'
+  gum_answers 'exit 1'
+  run update
+  [ "$status" -eq 130 ]
+  run ! grep -q '^brew upgrade' "$STUB_LOG"
+}
+
+@test "list: a ticked CLI cask upgrades greedy, an unticked one doesn't" {
+  "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install --cask gcloud-cli azure-cli
+  choose cloud_clis 'azure gcloud'
+  outdated 'gcloud-cli 500 501' 'azure-cli 2.0 2.1'
+  gum_answers 'c:gcloud-cli'
+  : > "$STUB_LOG"
+  run update
+  [ "$status" -eq 0 ]
+  [ "$(grep '^brew upgrade' "$STUB_LOG")" = "brew upgrade --cask --greedy gcloud-cli" ]
+  [[ "$(grep '^gum choose' "$STUB_LOG")" == *"Google Cloud CLI  500 → 501:c:gcloud-cli"* ]]
+}
+
+@test "list: only the ticked languages upgrade and prune; no rails without ruby" {
+  choose languages 'ruby go'
+  "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install mise
+  echo '{"ruby":{"current":"3.3","latest":"3.4"},"go":{"current":"1.24","latest":"1.25"}}' > "$OMAMAC_TEST_BREW_PREFIX/mise-outdated.json"
+  gum_answers 'l:go'
+  run update
+  [ "$status" -eq 0 ]
+  grep -qx 'mise upgrade go' "$STUB_LOG"
+  grep -qx 'mise prune --tools go' "$STUB_LOG"
+  [[ "$output" == *"Left as is: ruby."* ]]
+  # The rails step runs after an upgrade only when ruby was ticked.
+  run ! sh -c "sed -n '/^mise upgrade go\$/,\$p' '$STUB_LOG' | grep -q 'gem'"
+}
+
+@test "list: elixir's two tools are rows of their own" {
+  choose languages 'elixir'
+  echo '{"erlang":{"current":"27","latest":"28"},"elixir":{"current":"1.18","latest":"1.19"}}' > "$OMAMAC_TEST_BREW_PREFIX/mise-outdated.json"
+  gum_answers 'l:elixir'
+  run update
+  [ "$status" -eq 0 ]
+  grep -qx 'mise upgrade elixir' "$STUB_LOG"
+  grep -qx 'mise prune --tools elixir' "$STUB_LOG"
+}
+
+@test "list: a ticked app upgrades; an unticked outdated app isn't even write-tested" {
+  choose apps_media 'vlc'
+  "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install --cask vlc
+  outdated ghostty vlc
+  gum_answers 'a:ghostty'
+  : > "$STUB_LOG"
+  run update
+  [ "$status" -eq 0 ]
+  [ "$(grep '^brew upgrade' "$STUB_LOG")" = "brew upgrade --cask ghostty" ]
+  [[ "$output" == *"Left as is: VLC."* ]]
 }
