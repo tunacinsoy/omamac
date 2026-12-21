@@ -73,6 +73,8 @@ If you do have your own file, it is kept and never written, and the theme doesn'
 
 `~/.config/omamac/herdr.toml`: omamac's herdr config and key bindings. A `~/.config/herdr/config.toml` of your own is used instead and never touched (one holding only `onboarding = false` is herdr's own and doesn't count). See [herdr](herdr.md).
 
+`~/.config/herdr/agent-detection/agy.toml`: herdr's rules for reading Antigravity CLI's screen, plus one that keeps it working while its subagents run, so herdr's done sound plays once. Written again on every update once herdr has fetched its rules; one you wrote yourself is kept. See [herdr](herdr.md#the-done-sound-and-antigravitys-subagents).
+
 ## Ghostty
 
 `~/.config/omamac/ghostty.conf` is written again on every run. It takes over five Ghostty settings:

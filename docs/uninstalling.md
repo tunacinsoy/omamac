@@ -49,7 +49,7 @@ To change an earlier answer, for example colima to Docker Desktop, uninstall one
 1. Remove your picks with `omamac uninstall`, and turn the macOS settings off with `omamac configure`, while omamac is still there.
 2. If omamac installed them: `brew uninstall gum bash starship neovim btop mise herdr eza bat zoxide fzf ripgrep fd lazygit tree-sitter-cli jq` and `brew uninstall --cask ghostty`.
 3. Delete the two lines ending in `# added by omamac`, and the line naming `~/.config/omamac/ghostty.conf` from your Ghostty config.
-4. Delete the three folders (`~/.config/omamac`, `~/.local/share/omamac`, `~/.local/state/omamac`) and `~/.config/mise/conf.d/omamac.toml`, and `~/.config/nvim` if omamac made it (it holds `lua/plugins/omamac.lua`).
+4. Delete the three folders (`~/.config/omamac`, `~/.local/share/omamac`, `~/.local/state/omamac`), `~/.config/mise/conf.d/omamac.toml` and `~/.config/herdr/agent-detection/agy.toml`, and `~/.config/nvim` if omamac made it (it holds `lua/plugins/omamac.lua`).
 5. If VS Code stays: `code --uninstall-extension omamac.omamac-theme`.
 
 To remove Homebrew too, see [Uninstall Homebrew](https://github.com/Homebrew/install#uninstall-homebrew).

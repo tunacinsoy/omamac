@@ -26,6 +26,12 @@ Ghostty starts it for you; or run `herdr`. herdr's first-run screen is skipped.
 
 Each agent in the sidebar shows its name (agy, claude, codex), the note you set with Ctrl g p c, and its title, each on its own line.
 
+## The done sound and Antigravity's subagents
+
+herdr plays its done sound when an agent finishes. While Antigravity CLI (agy) waits for its subagents or background tasks, it counts as working, so the sound plays once, when all of them are done, not each time one reports back. A question or permission prompt from agy still plays herdr's sound for input at once.
+
+omamac writes this in `~/.config/herdr/agent-detection/agy.toml`: herdr's own rules for agy, plus one more. It's written again on every update, from the rules herdr last fetched, so herdr's own changes still reach agy. If you write that file yourself, omamac keeps yours.
+
 ## omamac handles herdr's settings
 
 - omamac writes `~/.config/omamac/herdr.toml` again on every update and every theme switch, so herdr always follows omamac's theme and key bindings.

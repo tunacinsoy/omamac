@@ -187,3 +187,62 @@ rendered() { in_lib "herdr_render '$BATS_TEST_TMPDIR/rendered.toml'"; [ "$status
   grep -B3 '^rows = ' "$BATS_TEST_TMPDIR/rendered.toml" | grep -qx '\[ui.sidebar.agents\]'
   run ! grep -q 'rows_by_agent' "$BATS_TEST_TMPDIR/rendered.toml"
 }
+
+# agy_cache: a stand-in for the agy rules herdr fetched.
+agy_cache() {
+  REMOTE="$HOME/.local/state/herdr/agent-detection/remote/agy.toml"
+  AGY="$HOME/.config/herdr/agent-detection/agy.toml"
+  mkdir -p "${REMOTE%/*}"
+  printf '%s\n' 'id = "agy"' 'version = "2026.10.05.1"' 'min_engine_version = 1' \
+    'updated_at = "2026-10-05T00:00:00Z"' '' '[[rules]]' 'id = "permission_prompt"' \
+    'state = "blocked"' 'priority = 300' 'region = "bottom_non_empty_lines(2)"' \
+    'visible_blocker = true' 'contains = ["navigate", "tab amend"]' > "$REMOTE"
+}
+
+@test "agy: herdr's rules plus subagents_running, which keeps agy working" {
+  agy_cache
+  in_lib herdr_agy_write
+  [ "$status" -eq 0 ]
+  [ "$(head -n 1 "$AGY")" = "# Written by omamac on every update: herdr's agy rules, plus subagents_running." ]
+  grep -qx 'id = "permission_prompt"' "$AGY"
+  grep -A5 '^id = "subagents_running"' "$AGY" | grep -qx 'state = "working"'
+  grep -qxF "regex = ['·\\s*\\d+\\s+tasks?\\b']" "$AGY"
+}
+
+@test "agy: herdr reads the rule: a footer counting tasks is working, without one idle" {
+  command -v herdr >/dev/null || skip "herdr is not installed"
+  agy_cache
+  in_lib herdr_agy_write
+  [ "$status" -eq 0 ]
+  printf '%s\n' '  Waiting for the remaining subagents.' '' '────────' '>' '────────' '? for shortcuts · 2 tasks     auto · high' > "$BATS_TEST_TMPDIR/waiting.txt"
+  printf '%s\n' '  Done.' '' '────────' '>' '────────' '? for shortcuts     auto · high' > "$BATS_TEST_TMPDIR/idle.txt"
+  run herdr agent explain --file "$BATS_TEST_TMPDIR/waiting.txt" --agent agy
+  [[ "$output" == *"state: working"* && "$output" == *"rule: subagents_running"* ]]
+  run herdr agent explain --file "$BATS_TEST_TMPDIR/idle.txt" --agent agy
+  [[ "$output" == *"state: idle"* ]]
+}
+
+@test "agy: no file until herdr has fetched its rules" {
+  in_lib herdr_agy_write
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.config/herdr/agent-detection/agy.toml" ]
+}
+
+@test "agy: the user's own override is kept" {
+  agy_cache
+  mkdir -p "${AGY%/*}"
+  echo 'id = "agy" # mine' > "$AGY"
+  in_lib herdr_agy_write
+  [ "$status" -eq 0 ]
+  [ "$(<"$AGY")" = 'id = "agy" # mine' ]
+}
+
+@test "agy: omamac's earlier file follows herdr's newer rules" {
+  agy_cache
+  in_lib herdr_agy_write
+  sed -i.bak 's/2026.10.05.1/2027.01.01.1/' "$REMOTE"
+  in_lib herdr_agy_write
+  [ "$status" -eq 0 ]
+  grep -qx 'version = "2027.01.01.1"' "$AGY"
+  [ "$(grep -c '^id = "subagents_running"' "$AGY")" -eq 1 ]
+}
