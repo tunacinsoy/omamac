@@ -18,6 +18,10 @@ OMAMAC_CHOICES_FILE=$OMAMAC_STATE_DIR/choices.env
 OMAMAC_FONT_SIZE_FILE=$OMAMAC_STATE_DIR/font-size
 OMAMAC_HERDR_FILE=$OMAMAC_CONFIG_DIR/herdr.toml
 OMAMAC_HERDR_USER_FILE=$HOME/.config/herdr/config.toml
+# herdr's rules for reading agy's screen: herdr's latest copy, and omamac's
+# override of it (lib/herdr.sh, herdr_agy_write).
+OMAMAC_HERDR_AGY_REMOTE=$HOME/.local/state/herdr/agent-detection/remote/agy.toml
+OMAMAC_HERDR_AGY_FILE=$HOME/.config/herdr/agent-detection/agy.toml
 OMAMAC_STARSHIP_FILE=$OMAMAC_CONFIG_DIR/starship.toml
 OMAMAC_STARSHIP_USER_FILE=$HOME/.config/starship.toml
 OMAMAC_BTOP_FILE=$OMAMAC_CONFIG_DIR/btop.conf

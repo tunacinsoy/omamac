@@ -793,6 +793,7 @@ shown() { printf '%s\n' "$output" | uncoloured; }
   run update
   [ "$status" -eq 0 ]
   grep -qx 'herdr server reload-config' "$STUB_LOG"
+  grep -qx 'herdr server reload-agent-manifests' "$STUB_LOG"
 }
 
 # --- The update list: only what the user ticks is upgraded.
