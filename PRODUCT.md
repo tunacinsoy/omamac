@@ -2,7 +2,7 @@
 
 Owner: Tuna Cinsoy · Started Nov 9, 2026 as `vision.md`
 
-What omamac is, who it's for, and the rules it follows. A change that goes against this document needs a decision from Tuna first. Planned work and ideas live in [GitHub issues](https://github.com/tunacinsoy/omamac/issues); how to contribute and the merge gate are in [CONTRIBUTING.md](../CONTRIBUTING.md).
+What omamac is, who it's for, and the rules it follows. A change that goes against this document needs a decision from Tuna first. Planned work and ideas live in [GitHub issues](https://github.com/tunacinsoy/omamac/issues); how to contribute and the merge gate are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## The idea in one sentence
 

@@ -1,6 +1,6 @@
 # Contributing
 
-What omamac is and the rules every change follows are in [docs/product.md](docs/product.md). Planned work lives in the issues.
+What omamac is and the rules every change follows are in [PRODUCT.md](PRODUCT.md). Planned work lives in the issues.
 
 ## The flow
 
