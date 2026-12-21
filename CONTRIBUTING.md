@@ -7,7 +7,7 @@ What omamac is and the rules every change follows are in [PRODUCT.md](PRODUCT.md
 1. Work on a branch and push it.
 2. Open a pull request into `main`, its title starting with its type (see [Releases](#releases)).
 3. CI runs `bats` (shellcheck, then the bats suite) and `pr-title`.
-4. Bring the branch up to date with `main`, then run `test/vm.sh <branch> <fixture>` on the PR's head commit. It posts the `vm` status.
+4. Bring the branch up to date with `main`, then run `test/vm.sh <branch> <fixture>` on the PR's head commit. It posts the `vm` status. A PR that changes only docs, Markdown or bats files skips this step (see [The merge gate](#the-merge-gate)).
 5. The agent squash-merges once `bats`, `vm` and `pr-title` are green and review findings are fixed. The merge makes the release.
 
 Never run omamac on the development Mac. It runs only inside test VMs. To run a branch by hand, see [Testing a branch](docs/testing-changes.md).
@@ -16,9 +16,9 @@ Never run omamac on the development Mac. It runs only inside test VMs. To run a 
 
 `main` takes changes only through squash-merged pull requests, and only when `bats`, `vm` and `pr-title` all passed on the PR's exact head commit, with the branch up to date with `main`. No one can bypass this, admins and agents included. `bats` counts only when GitHub Actions posts it.
 
-Never post `vm` by hand. Only `test/vm.sh` posts it, on a pass or a fail. Only a pass posts success.
+Never post `vm` by hand. `test/vm.sh` posts it, on a pass or a fail; only a pass posts success. One exception: when every file a PR changes is under `docs/`, a top-level `.md` file or a `test/*.bats` file, the `vm-skip` workflow posts `vm` itself, since those can't change what the one-liner installs. It uses main's copy of the rule (`.github/scripts/vm-skip.sh`), so a PR can't widen it for itself, and it never skips a PR from a fork.
 
-Gate files (the ruleset, the CI, PR title and release workflows, `.github/scripts/release.sh`, `test/vm.sh`, `test/vm.exp`, `test/fingerprint.sh`, `test/image.sh`) are written and changed by the agent, but only in a PR whose purpose is the gate itself, never to turn a red check green. CI flags every PR that touches them, and the agent names them when it reports to Tuna. The agent merges a PR once `bats` and `vm` are green and review findings are fixed; anything that needs Tuna's judgment is raised to Tuna first.
+Gate files (the ruleset, the CI, PR title, release and vm-skip workflows, `.github/scripts/release.sh`, `.github/scripts/vm-skip.sh`, `test/vm.sh`, `test/vm.exp`, `test/fingerprint.sh`, `test/image.sh`) are written and changed by the agent, but only in a PR whose purpose is the gate itself, never to turn a red check green. CI flags every PR that touches them, and the agent names them when it reports to Tuna. The agent merges a PR once `bats` and `vm` are green and review findings are fixed; anything that needs Tuna's judgment is raised to Tuna first.
 
 **Trust model.** GitHub can't prove a VM ran, or that the fixture covers what the PR touched. The gate stops accidental merges (stale commits, unpushed changes, a forgotten VM run), not deliberate fakes.
 

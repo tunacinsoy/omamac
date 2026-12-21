@@ -1,0 +1,42 @@
+# Posts the `vm` status for a PR that changes only docs, top-level Markdown or
+# bats files (.github/scripts/vm-skip.sh). Those can't change what the
+# one-liner installs, so a 30-minute VM run proves nothing. Any other file
+# posts nothing here, and test/vm.sh must still pass.
+#
+# pull_request_target runs main's copy of this file and of vm-skip.sh, so a PR
+# can't loosen the rule for itself. Nothing from the PR is run: its commits are
+# only fetched to list the changed files. A fork's PR is never skipped: outside
+# PRs get a reviewed VM run.
+name: vm-skip
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+permissions:
+  contents: read
+  statuses: write
+jobs:
+  vm-skip:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: main, fetch-depth: 0 }
+      - name: Post vm for docs-only changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          source .github/scripts/vm-skip.sh
+          git fetch --quiet origin "pull/$NUMBER/head"
+          # On its own line, so a failed diff fails the step.
+          changed=$(git diff --name-only "origin/main...$SHA")
+          if vm_skip_safe "$changed"; then
+            gh api -X POST "repos/$REPO/statuses/$SHA" -f state=success -f context=vm \
+              -f description="Docs and tests only: no VM run needed" >/dev/null
+            echo "Posted vm: docs and tests only."
+          else
+            echo "This PR changes files a VM run must cover; run test/vm.sh."
+          fi
