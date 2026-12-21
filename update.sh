@@ -62,7 +62,7 @@ OMAMAC_STEP='starting'
 # Labels of apps whose upgrade was skipped on purpose; update finishes, then exits 1.
 UPDATE_NOT_UPGRADED=()
 # What this run upgraded, for the terminal look's rows and Done box.
-UPDATE_TOOLS=() UPDATE_APPS=()
+UPDATE_TOOLS=() UPDATE_APPS=() UPDATE_LANGS=()
 # The apps update_find found, by cask: their catalog id, and whether
 # Homebrew needs the password to upgrade them.
 declare -A UPDATE_APP_ID=() UPDATE_APP_PASSWORD=()
@@ -101,6 +101,11 @@ update_find() {
   local list name id cask ids=() chosen=() pinned=() formulas=() all=() kept=() clis=() apps=() tools=() t
   local -A have_short=() have_full=() is_pinned=() label=()
   OMAMAC_STEP='checking for updates'
+  # Refresh Homebrew once, here, so the list shows the newest releases and
+  # the upgrades below (which don't refresh it again) install what it showed.
+  if ! HOMEBREW_NO_ENV_HINTS=1 "$OMAMAC_BREW_PREFIX/bin/brew" update >>"$OMAMAC_LOG" 2>&1 < /dev/null; then
+    ui_info "Couldn't refresh Homebrew, so the list may miss the newest releases."
+  fi
   list=$("$OMAMAC_BREW_PREFIX/bin/brew" list --formula --full-name -1) || return
   while IFS= read -r name; do
     [ -z "$name" ] || { have_full[$name]=1; have_short[${name##*/}]=1; }
@@ -186,7 +191,7 @@ update_upgrade() {
   [ "${#picked[@]}" -gt 0 ] || return 0
   OMAMAC_STEP='upgrading your tools'
   UPDATE_TOOLS+=("${picked[@]##*/}")
-  ui_run_download closed "Upgrading $(clis_join "${picked[@]##*/}")" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade "${picked[@]}"
+  HOMEBREW_NO_AUTO_UPDATE=1 ui_run_download closed "Upgrading $(clis_join "${picked[@]##*/}")" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade "${picked[@]}"
 }
 
 # update_upgrade_casks: the ticked CLIs that are casks, in one greedy call,
@@ -197,7 +202,7 @@ update_upgrade_casks() {
   [ "${#picked[@]}" -gt 0 ] || return 0
   OMAMAC_STEP='upgrading the CLI casks'
   UPDATE_TOOLS+=("${picked[@]}")
-  ui_run_download closed "Upgrading $(clis_join "${picked[@]}")" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade --cask --greedy "${picked[@]}"
+  HOMEBREW_NO_AUTO_UPDATE=1 ui_run_download closed "Upgrading $(clis_join "${picked[@]}")" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade --cask --greedy "${picked[@]}"
 }
 
 # update_upgrade_apps: the ticked apps. Homebrew replaces the app, which needs
@@ -225,7 +230,7 @@ update_upgrade_apps() {
           pids+=("$id") pcasks+=("$cask")
         else
           OMAMAC_STEP="upgrading $label"
-          ui_run_download open "Upgrading $label" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade --cask "$cask"
+          HOMEBREW_NO_AUTO_UPDATE=1 ui_run_download open "Upgrading $label" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade --cask "$cask"
           UPDATE_APPS+=("$label")
         fi
         ;;
@@ -244,7 +249,7 @@ update_upgrade_apps() {
   [ "${#pids[@]}" -gt 0 ] || return 0
   label=$(apps_step_labels "${pids[@]}")
   OMAMAC_STEP="upgrading $label"
-  ui_run_download open "Upgrading $label" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade --cask "${pcasks[@]}"
+  HOMEBREW_NO_AUTO_UPDATE=1 ui_run_download open "Upgrading $label" "$OMAMAC_BREW_PREFIX/bin/brew" upgrade --cask "${pcasks[@]}"
   UPDATE_APPS+=("$label")
 }
 
@@ -255,6 +260,7 @@ update_upgrade_languages() {
   mapfile -t tools < <(upgrades_picked l)
   [ "${#tools[@]}" -gt 0 ] || return 0
   OMAMAC_STEP='upgrading your languages'
+  UPDATE_LANGS+=("${tools[@]}")
   (cd "$HOME" && ui_run "Upgrading $(clis_join "${tools[@]}")" "$OMAMAC_BREW_PREFIX/bin/mise" upgrade "${tools[@]}")
   # Prune may ask before removing each old version; ticking it is the yes.
   (cd "$HOME" && MISE_YES=1 ui_run "Removing old language versions" "$OMAMAC_BREW_PREFIX/bin/mise" prune --tools "${tools[@]}")
@@ -282,7 +288,7 @@ update_done_or() {
 # update_summary_box: the terminal look's end. A green Done box with what was
 # upgraded; when an app couldn't be, a yellow To fix box naming it. Exits 1 then.
 update_summary_box() {
-  local rows=() all=("${UPDATE_TOOLS[@]}" "${UPDATE_APPS[@]}")
+  local rows=() all=("${UPDATE_TOOLS[@]}" "${UPDATE_APPS[@]}" "${UPDATE_LANGS[@]}")
   [ "${#DOCKER_NOTES[@]}" -eq 0 ] || rows+=("Docker"$'\t'"${DOCKER_NOTES[*]}")
   [ "${#UPGRADE_LEFT[@]}" -eq 0 ] || rows+=("Left as is"$'\t'"$(clis_join "${UPGRADE_LEFT[@]}")")
   rows+=("Log"$'\t'"${OMAMAC_LOG/#"$HOME"/\~}")
@@ -320,7 +326,7 @@ update_main() {
   ui_stage_done "$(update_done_or ${UPDATE_APPS[@]+"${UPDATE_APPS[@]}"})"
   [ -z "${CHOICES[languages]:-}" ] || ui_stage "Language upgrades"
   update_upgrade_languages
-  apply_stage_done languages
+  [ -z "${CHOICES[languages]:-}" ] || ui_stage_done "$(update_done_or ${UPDATE_LANGS[@]+"${UPDATE_LANGS[@]}"})"
   OMAMAC_STEP='printing the summary'
   # Its ℹ rows come before the summary box, in either look.
   update_new_questions

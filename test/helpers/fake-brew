@@ -160,7 +160,12 @@ case "${1:-}" in
       fake_cask "$f"
     done
     ;;
+  update)
+    [ "${T_BREW_UPDATE_FAIL:-0}" != 1 ] || { echo "Error: brew update failed" >&2; exit 1; }
+    ;;
   upgrade)
+    # So tests can tell Homebrew wasn't asked to update itself first.
+    [ -z "${STUB_LOG:-}" ] || echo "brew-env upgrade HOMEBREW_NO_AUTO_UPDATE=${HOMEBREW_NO_AUTO_UPDATE:-}" >> "$STUB_LOG"
     # T_BREW_UPGRADE_SLEEP: every upgrade takes that long, so a live row draws.
     [ -z "${T_BREW_UPGRADE_SLEEP:-}" ] || sleep "$T_BREW_UPGRADE_SLEEP"
     [ "${T_BREW_UPGRADE_FAIL:-0}" != 1 ] || [ "${2:-}" != --cask ] || { echo "Error: brew upgrade failed" >&2; exit 1; }
@@ -238,6 +243,8 @@ case "${1:-}" in
         done < "$prefix/outdated"
       fi
       echo "{\"formulae\":[$f_json],\"casks\":[$c_json]}"
+      # Like Homebrew: with names given, any of them outdated makes the status 1.
+      [ "$named" = " " ] || [ -z "$f_json$c_json" ] || exit 1
       exit 0
     fi
     # Like Homebrew: each named item that is outdated is printed, and the status is 1.

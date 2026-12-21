@@ -392,7 +392,7 @@ ghostty_outdated() { echo ghostty > "$OMAMAC_TEST_BREW_PREFIX/outdated"; }
   run update
   [ "$status" -eq 0 ]
   grep -qx 'brew upgrade --cask ghostty' "$STUB_LOG"
-  grep -qx 'brew outdated --json=v2 ghostty' "$STUB_LOG"
+  grep -qx 'brew outdated --json=v2 --cask ghostty' "$STUB_LOG"
   run ! grep -q 'greedy.*ghostty' "$STUB_LOG"
   [ ! -e "$OMAMAC_TEST_APPLICATIONS/Ghostty.app/.omamac-write-test" ]
 }
@@ -487,7 +487,7 @@ desktop_installed() {
   gum_answers all
   run update
   [ "$status" -eq 0 ]
-  grep -qx 'brew outdated --json=v2 ghostty docker-desktop' "$STUB_LOG"
+  grep -qx 'brew outdated --json=v2 --cask ghostty docker-desktop' "$STUB_LOG"
   grep -qx 'brew upgrade --cask docker-desktop' "$STUB_LOG"
   [[ "$output" == *"Upgrading Docker Desktop"* ]]
   [[ "$output" != *"Homebrew asks for your password"* ]]
@@ -572,8 +572,8 @@ app_installed() {
   gum_answers all
   run update
   [ "$status" -eq 0 ]
-  [ "$(grep -c '^brew outdated --json=v2 ghostty' "$STUB_LOG")" -eq 1 ]
-  grep -qx 'brew outdated --json=v2 ghostty zoom vlc' "$STUB_LOG"
+  [ "$(grep -c '^brew outdated --json=v2 --cask ghostty' "$STUB_LOG")" -eq 1 ]
+  grep -qx 'brew outdated --json=v2 --cask ghostty zoom vlc' "$STUB_LOG"
   grep -qx 'brew upgrade --cask vlc' "$STUB_LOG"
   run ! grep -q '^brew upgrade --cask.*\(zoom\|ghostty\)' "$STUB_LOG"
   run ! grep -q 'greedy.*vlc' "$STUB_LOG"
@@ -746,7 +746,7 @@ shown() { printf '%s\n' "$output" | uncoloured; }
   run update
   [ "$status" -eq 0 ]
   shown | grep -qxF '1/9 ✓ omamac          already up to date'
-  shown | grep -qxF '9/9 ✓ Language upgrades Go'
+  shown | grep -qxF '9/9 ✓ Language upgrades nothing outdated'
   [[ "$(shown)" == *"│ Upgraded  nothing outdated "* ]]
 }
 
@@ -912,4 +912,37 @@ outdated() { printf '%s\n' "$@" > "$OMAMAC_TEST_BREW_PREFIX/outdated"; }
   run update
   [ "$status" -eq 0 ]
   [[ "$(shown)" == *"│ Upgraded    nothing "*"│ Left as is  herdr "* ]]
+}
+
+@test "list: Homebrew is refreshed once before the lookup, and the upgrades don't refresh it again" {
+  outdated 'lazygit 0.44.1 0.45.0'
+  gum_answers all
+  run update
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^brew update$' "$STUB_LOG")" -eq 1 ]
+  up=$(grep -n '^brew update$' "$STUB_LOG" | cut -d: -f1)
+  out=$(grep -n '^brew outdated' "$STUB_LOG" | head -1 | cut -d: -f1)
+  [ "$up" -lt "$out" ]
+  grep -qx 'brew-env upgrade HOMEBREW_NO_AUTO_UPDATE=1' "$STUB_LOG"
+  run ! grep -qx 'brew-env upgrade HOMEBREW_NO_AUTO_UPDATE=' "$STUB_LOG"
+}
+
+@test "list: a failed Homebrew refresh is noted, and the list still shows" {
+  outdated 'lazygit 0.44.1 0.45.0'
+  gum_answers ''
+  T_BREW_UPDATE_FAIL=1 run update
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Couldn't refresh Homebrew, so the list may miss the newest releases."* ]]
+  grep -q '^gum choose' "$STUB_LOG"
+}
+
+@test "terminal look: a ticked language is in its stage row and the Done box; the others aren't" {
+  choose languages 'ruby go'
+  echo '{"ruby":{"current":"3.3","latest":"3.4"},"go":{"current":"1.24","latest":"1.25"}}' > "$OMAMAC_TEST_BREW_PREFIX/mise-outdated.json"
+  gum_answers 'l:go'
+  terminal_look
+  run update
+  [ "$status" -eq 0 ]
+  shown | grep -qE '^[0-9]/[0-9] ✓ Language upgrades go$'
+  [[ "$(shown)" == *"│ Upgraded    go "*"│ Left as is  ruby "* ]]
 }

@@ -65,6 +65,12 @@ expect {
     }
     exp_continue
   }
+  -re {Left as is|Upgraded} {
+    # Listed before the list's pattern: expect tries patterns in this order,
+    # so a summary and the next list read together re-arm before answering.
+    set picked 0
+    exp_continue
+  }
   -re {Pick what to update:} {
     # omamac update's list: Enter ticks nothing, so the VM keeps what it has.
     # gum redraws it, so only the first sighting is answered, until the run's
@@ -73,10 +79,6 @@ expect {
       set picked 1
       send -- "\r"
     }
-    exp_continue
-  }
-  -re {Left as is|Upgraded} {
-    set picked 0
     exp_continue
   }
   -re {(Remove|Let Homebrew take over|Also remove) [^?\r\n]*\?} {

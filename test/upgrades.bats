@@ -47,12 +47,13 @@ a:ghostty|ghostty|1.2.0|1.2.1
 up=0" ]
 }
 
-@test "CLI casks are looked up with --greedy, apps without" {
+@test "formulas, CLI casks (greedy) and apps are three lookups, so a cask named like a formula is found" {
   printf '%s\n' 'gcloud-cli 500 501' 'ghostty 1.2.0 1.2.1' > "$P/outdated"
   in_lib "upgrades_find lazygit -- gcloud-cli -- ghostty -- ; $ROWS"
   [ "$status" -eq 0 ]
-  grep -qx 'brew outdated --json=v2 --greedy lazygit gcloud-cli' "$STUB_LOG"
-  grep -qx 'brew outdated --json=v2 ghostty' "$STUB_LOG"
+  grep -qx 'brew outdated --json=v2 --formula lazygit' "$STUB_LOG"
+  grep -qx 'brew outdated --json=v2 --cask --greedy gcloud-cli' "$STUB_LOG"
+  grep -qx 'brew outdated --json=v2 --cask ghostty' "$STUB_LOG"
   grep -qx 'brew-env outdated HOMEBREW_NO_AUTO_UPDATE=1' "$STUB_LOG"
   [[ "$output" == *"c:gcloud-cli|gcloud-cli|500|501"* ]]
   [[ "$output" == *"a:ghostty|ghostty|1.2.0|1.2.1"* ]]
@@ -93,4 +94,13 @@ up=1" ]
   T_MISE_OUTDATED_FAIL=1 in_lib "cd \"\$HOME\"; upgrades_find -- -- -- node ; $ROWS"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Couldn't check your languages for updates."* ]]
+}
+
+@test "a cask that shares a formula's name is looked up as a cask" {
+  "$P/bin/brew" install --cask azure-cli
+  printf '%s\n' 'azure-cli 2.0 2.1' > "$P/outdated"
+  in_lib "upgrades_find -- azure-cli -- -- ; $ROWS"
+  [ "$status" -eq 0 ]
+  grep -qx 'brew outdated --json=v2 --cask --greedy azure-cli' "$STUB_LOG"
+  [[ "$output" == *"c:azure-cli|azure-cli|2.0|2.1"* ]]
 }

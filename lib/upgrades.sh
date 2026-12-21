@@ -9,6 +9,8 @@
 UPGRADE_ROWS=()
 # shellcheck disable=SC2034
 declare -gA UPGRADE_LABEL=() UPGRADE_CURRENT=() UPGRADE_LATEST=()
+# The groups whose lookup failed this run, so each is noted once.
+declare -gA _UPGRADES_NOTED=()
 # How many of the named items are current (or were never checked as outdated).
 UPGRADE_UP_TO_DATE=0
 
@@ -51,11 +53,15 @@ _upgrades_brew() {
   done
   [ "$#" -eq 0 ] || { shift; flags=("$@"); }
   [ "${#names[@]}" -gt 0 ] || return 0
-  if ! out=$(HOMEBREW_NO_AUTO_UPDATE=1 "$OMAMAC_BREW_PREFIX/bin/brew" outdated --json=v2 "${flags[@]}" "${names[@]}" 2>>"${OMAMAC_LOG:-/dev/null}" < /dev/null) ||
-    ! out=$(jq -r 'if has("formulae") then . else error end
+  # brew outdated exits 1 when any named item is outdated, so its status says
+  # nothing; the JSON's shape decides whether the lookup worked.
+  out=$(HOMEBREW_NO_AUTO_UPDATE=1 "$OMAMAC_BREW_PREFIX/bin/brew" outdated --json=v2 "${flags[@]}" "${names[@]}" 2>>"${OMAMAC_LOG:-/dev/null}" < /dev/null) || true
+  # jq reads no input as success, so an empty answer is a failure too.
+  if [ -z "$out" ] || ! out=$(jq -r 'if has("formulae") then . else error end
       | (.formulae[] | select(.pinned | not)), .casks[]
       | "\(.name)\t\(.installed_versions[-1] // "")\t\(.current_version // "")"' <<< "$out" 2>/dev/null); then
-    ui_info "Couldn't check your $what for updates."
+    [ -n "${_UPGRADES_NOTED[$what]:-}" ] || ui_info "Couldn't check your $what for updates."
+    _UPGRADES_NOTED[$what]=1
     return 0
   fi
   # Rows in the order they were named. A pinned formula is left out of the
@@ -84,7 +90,7 @@ _upgrades_mise() {
   for name in "$@"; do named[$name]=1; done
   # An object by tool name; a list in older mise versions.
   if ! out=$(cd "$HOME" && "$OMAMAC_BREW_PREFIX/bin/mise" outdated --json 2>>"${OMAMAC_LOG:-/dev/null}" < /dev/null) ||
-    ! out=$(jq -r 'if type == "object" then to_entries | map(.value + {key}) elif type == "array" then . else error end
+    [ -z "$out" ] || ! out=$(jq -r 'if type == "object" then to_entries | map(.value + {key}) elif type == "array" then . else error end
       | .[] | "\(.name // .key)\t\(.current // "")\t\(.latest // "")"' <<< "$out" 2>/dev/null); then
     ui_info "Couldn't check your languages for updates."
     return 0
@@ -97,24 +103,27 @@ _upgrades_mise() {
 }
 
 # upgrades_find <formulas…> -- <CLI casks…> -- <app casks…> -- <mise tools…>:
-# fill UPGRADE_ROWS and the rest with what is outdated. Formulas and CLI casks
-# share one --greedy lookup (CLI casks would be skipped without it); apps get
-# their own without it, as they update themselves and --greedy would call them
+# fill UPGRADE_ROWS and the rest with what is outdated. CLI casks are looked up
+# with --greedy (they would be skipped without it); apps without it, as they update themselves and --greedy would call them
 # outdated forever. A lookup that fails gives a note, no rows. Never fails.
 upgrades_find() {
-  local group=0 arg tools=() apps=() langs=()
+  local group=0 arg formulas=() clis=() apps=() langs=()
   for arg in "$@"; do
     if [ "$arg" = -- ]; then group=$((group + 1)); continue; fi
     case $group in
-      0) tools+=("f:$arg") ;;
-      1) tools+=("c:$arg") ;;
+      0) formulas+=("f:$arg") ;;
+      1) clis+=("c:$arg") ;;
       2) apps+=("a:$arg") ;;
       *) langs+=("$arg") ;;
     esac
   done
   UPGRADE_ROWS=() UPGRADE_LABEL=() UPGRADE_CURRENT=() UPGRADE_LATEST=() UPGRADE_UP_TO_DATE=0
-  _upgrades_brew tools ${tools[@]+"${tools[@]}"} -- --greedy
-  _upgrades_brew apps ${apps[@]+"${apps[@]}"}
+  _UPGRADES_NOTED=()
+  # Three lookups: with neither --formula nor --cask, Homebrew reads a name
+  # that is both (azure-cli) as the formula, even when only the cask is in.
+  _upgrades_brew tools ${formulas[@]+"${formulas[@]}"} -- --formula
+  _upgrades_brew tools ${clis[@]+"${clis[@]}"} -- --cask --greedy
+  _upgrades_brew apps ${apps[@]+"${apps[@]}"} -- --cask
   _upgrades_mise ${langs[@]+"${langs[@]}"}
   # Display order: formulas, CLI casks, apps, languages.
   local sorted=() p key
