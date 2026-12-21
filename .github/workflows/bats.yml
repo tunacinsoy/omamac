@@ -1,22 +1,60 @@
+# The `bats` check main's ruleset requires. Shellcheck and four shards of the
+# bats suite run side by side (.github/scripts/bats-shard.sh); the final job,
+# named `bats`, passes only when all of them did. Pull requests run it; a push
+# runs it only on main, so a PR isn't tested twice.
 name: bats
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 jobs:
-  bats:
+  shellcheck:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
-      - run: brew install bash bats-core shellcheck
+      - run: brew install shellcheck
       - run: git ls-files '*.sh' '*.bash' bin/omamac test/helpers/fake-* | xargs shellcheck
-      - run: bats test/
+  shard:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - run: brew install bash bats-core
+      - name: Run this shard's test files
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          source .github/scripts/bats-shard.sh
+          # On its own line, so a bad shard number fails the step.
+          files=$(bats_shard "$SHARD" 4)
+          # shellcheck disable=SC2086 # one path per word
+          bats $files
+  bats:
+    needs: [shellcheck, shard]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with: { fetch-depth: 0 }
       - name: Flag gate changes
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          gate='^(\.github/rulesets/main\.json|\.github/workflows/(bats|pr-title|release|vm-skip)\.yml|\.github/scripts/(release|vm-skip)\.sh|test/(vm\.sh|vm\.exp|fingerprint\.sh|image\.sh))$'
+          gate='^(\.github/rulesets/main\.json|\.github/workflows/(bats|pr-title|release|vm-skip)\.yml|\.github/scripts/(release|vm-skip|bats-shard)\.sh|test/(vm\.sh|vm\.exp|fingerprint\.sh|image\.sh))$'
           # On its own line, so a failed diff fails the step.
           changed=$(git diff --name-only "origin/$BASE_REF...HEAD")
           # grep finding no gate file is fine.

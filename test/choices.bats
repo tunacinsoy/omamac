@@ -31,7 +31,7 @@ expect_bad() {
   [[ "$output" == *"Fix: Delete that line"* ]]
 }
 
-@test "the table has the 22 keys in the vision's order" {
+@test "the table has the 22 keys in PRODUCT.md's order" {
   in_lib 'echo "${QUESTION_KEYS[*]}"'
   [ "$output" = "theme apps_browsers apps_communication apps_media apps_screen_recording apps_storage apps_developer apps_ai apps_productivity wispr_flow desktops window_margins desktop_widgets dock dock_autohide tap_to_click tap_to_drag stay_awake languages cloud_clis coding_agents docker" ]
 }
@@ -214,7 +214,7 @@ no" ]
   [ -z "$output" ]
 }
 
-@test "the vision's disclosures are in the help lines" {
+@test "PRODUCT.md's disclosures are in the help lines" {
   in_lib 'echo "${QUESTION_HELP[desktops]}|${QUESTION_HELP[wispr_flow]}"'
   [[ "$output" == *"Reduce motion"*"shortens animations everywhere"* ]]
   [[ "$output" == *"in the cloud"* ]]
