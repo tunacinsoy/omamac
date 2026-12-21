@@ -12,6 +12,7 @@ Do each once, top to bottom; skip a line that names something you didn't choose.
   - [ ] AltTab: allow Accessibility and Screen Recording, then Cmd+Tab shows every window.
   - [ ] Cap: allow Screen Recording, and Camera and Microphone if you use them.
   - [ ] Wispr Flow: allow Microphone and Accessibility.
+- [ ] Tailscale: sign in, allow its VPN configuration, then turn on Remote Login in System Settings → General → Sharing. [Remote access](remote-access.md) covers the phone side and keeping the Mac awake.
   - [ ] Zoom: allow Camera and Microphone, and Screen Recording to share.
 - [ ] Allow App Management for Ghostty (System Settings → Privacy & Security → App Management), so `omamac update` can upgrade Ghostty, Docker Desktop and your apps, and `omamac uninstall` can remove them. Zoom and Google Drive don't need it: Homebrew changes them with your password.
 - [ ] Docker Desktop: open it once to finish its setup.

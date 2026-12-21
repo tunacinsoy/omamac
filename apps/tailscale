@@ -1,0 +1,4 @@
+cask=tailscale-app
+app=Tailscale.app
+password=yes
+allow=Tailscale: sign in, allow its VPN configuration, then turn on Remote Login in System Settings → General → Sharing.
