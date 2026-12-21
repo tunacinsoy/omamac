@@ -1,5 +1,7 @@
 # Contributing
 
+What omamac is and the rules every change follows are in [PRODUCT.md](PRODUCT.md). Planned work lives in the issues.
+
 ## The flow
 
 1. Work on a branch and push it.
