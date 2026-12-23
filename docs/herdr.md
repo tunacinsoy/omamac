@@ -8,6 +8,21 @@ herdr is the multiplexer: panes, tabs and sessions inside Ghostty.
 
 Ghostty starts it for you; or run `herdr`. herdr's first-run screen is skipped.
 
+## Quitting Ghostty and shutting down
+
+| | What comes back |
+| --- | --- |
+| You quit Ghostty | Everything, still running: herdr goes on in the background |
+| You shut down or restart the Mac | Your workspaces, tabs, panes and folders, and each coding agent's conversation |
+
+After a restart, open Ghostty. herdr puts your panes back and runs each agent's own resume command in its pane, such as `claude --resume <id>`. An agent that was in the middle of something may need a "continue". Other programs, such as a dev server or neovim, don't start again; their pane is a shell in the same folder.
+
+omamac sets this up for the coding agents you picked, with herdr's integration for each ([what that adds](what-it-changes.md#herdr)). A conversation counts from the first time its agent starts with the integration there, so after the update that brings it, restart the agents you have open.
+
+**If quitting Ghostty loses everything,** macOS isn't letting Ghostty run in the background. Turn Ghostty on in System Settings → General → Login Items & Extensions.
+
+What was on the screen isn't kept, because herdr would save it to a file, passwords and tokens included. To keep it anyway you need [your own herdr config](#omamac-handles-herdrs-settings), with `pane_history = true` under `[experimental]`.
+
 ## Keys
 
 | Keys | Does |

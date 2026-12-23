@@ -75,6 +75,16 @@ If you do have your own file, it is kept and never written, and the theme doesn'
 
 `~/.config/herdr/agent-detection/agy.toml`: herdr's rules for reading Antigravity CLI's screen, plus one that keeps it working while its subagents run, so herdr's done sound plays once. Written again on every update once herdr has fetched its rules; one you wrote yourself is kept. See [herdr](herdr.md#the-done-sound-and-antigravitys-subagents).
 
+**herdr's integrations.** For each coding agent you picked, omamac runs `herdr integration install`, so herdr can reopen its conversations after a restart. herdr adds a small script and a hook to the agent's own settings, keeps everything else there, and `omamac uninstall <agent>` takes them out again:
+
+- Claude Code: `~/.claude/hooks/herdr-agent-state.sh`, and a hook in `~/.claude/settings.json`;
+- Codex CLI: `~/.codex/herdr-agent-state.sh`, a hook in `~/.codex/hooks.json`, and `hooks = true` in `~/.codex/config.toml` (this one line stays after an uninstall);
+- Copilot CLI: `~/.copilot/hooks/herdr-agent-state.sh`, and a hook in `~/.copilot/settings.json`;
+- Antigravity CLI: `~/.gemini/config/hooks/herdr-agent-state.sh`, and a hook in `~/.gemini/config/hooks.json`;
+- opencode: herdr's plugins in `~/.config/opencode`, listed in its `tui.jsonc` and `cli.json`.
+
+See [herdr](herdr.md#quitting-ghostty-and-shutting-down).
+
 ## Ghostty
 
 `~/.config/omamac/ghostty.conf` is written again on every run. It takes over five Ghostty settings:

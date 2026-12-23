@@ -947,3 +947,18 @@ outdated() { printf '%s\n' "$@" > "$OMAMAC_TEST_BREW_PREFIX/outdated"; }
   shown | grep -qE '^[0-9]/[0-9] ✓ Language upgrades go$'
   [[ "$(shown)" == *"│ Upgraded    go "*"│ Left as is  ruby "* ]]
 }
+
+@test "update installs herdr's integrations, and again after upgrading herdr" {
+  fake_herdr
+  "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install opencode
+  choose coding_agents opencode
+  : > "$STUB_LOG"
+  run update
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^herdr integration install opencode' "$STUB_LOG")" -eq 1 ]
+  : > "$STUB_LOG"
+  formulas_outdated
+  run update
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^herdr integration install opencode' "$STUB_LOG")" -eq 2 ]
+}

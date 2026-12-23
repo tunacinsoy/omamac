@@ -1020,3 +1020,22 @@ gum confirm --default=false Remove Docker Desktop?" ]
   vm_exp_safe
 }
 
+
+@test "a coding agent's herdr integration goes with it; a cloud CLI has none" {
+  fake_herdr
+  "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install opencode gh
+  choose coding_agents opencode
+  choose cloud_clis gh
+  mkdir -p "$HOME/.config/opencode/plugins"
+  echo hook > "$HOME/.config/opencode/plugins/herdr-agent-state.js"
+  : > "$STUB_LOG"
+  gum_answers yes
+  run omamac_uninstall opencode
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.config/opencode/plugins/herdr-agent-state.js" ]
+  : > "$STUB_LOG"
+  gum_answers yes
+  run omamac_uninstall gh
+  [ "$status" -eq 0 ]
+  run ! grep -q '^herdr integration' "$STUB_LOG"
+}

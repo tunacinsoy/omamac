@@ -315,6 +315,7 @@ remove_run() {
         core_cask_cache_clear
       fi
     fi
+    herdr_agent_remove "$name"
   fi
   OMAMAC_STEP='saving your answers'
   choices_save "$OMAMAC_CHOICES_FILE"

@@ -34,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/tunacinsoy/omamac/main/boot.sh | ba
     <td><code>Ghostty</code> <code>herdr</code> <code>lazygit</code> <code>btop</code> <code>starship</code> <code>fzf</code> <code>zoxide</code> <code>ripgrep</code> <code>…</code></td>
   </tr>
   <tr>
-    <td><b>AI agents, side by side</b><br><sub>In the terminal, or as apps.</sub></td>
+    <td><b>AI agents, side by side</b><br><sub>In the terminal, or as apps. Shut down, come back, and herdr <a href="docs/herdr.md#quitting-ghostty-and-shutting-down">reopens their conversations</a>.</sub></td>
     <td><code>Claude Code</code> <code>Codex</code> <code>Copilot CLI</code> <code>Antigravity</code> <code>opencode</code> <code>Claude</code> <code>ChatGPT</code></td>
   </tr>
   <tr>

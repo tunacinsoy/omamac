@@ -320,6 +320,9 @@ update_main() {
   ui_stage "Tool upgrades"
   update_upgrade
   update_upgrade_casks
+  # A new herdr may bring newer integrations than apply_all's.
+  # shellcheck disable=SC2119 # no ids: the picked agents
+  if [[ " ${UPDATE_TOOLS[*]} " == *" herdr "* ]]; then herdr_agents_install; fi
   ui_stage_done "$(update_done_or ${UPDATE_TOOLS[@]+"${UPDATE_TOOLS[@]}"})"
   ui_stage "App upgrades"
   update_upgrade_apps
