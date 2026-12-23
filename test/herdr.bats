@@ -246,3 +246,58 @@ agy_cache() {
   grep -qx 'version = "2027.01.01.1"' "$AGY"
   [ "$(grep -c '^id = "subagents_running"' "$AGY")" -eq 1 ]
 }
+
+# herdr's integrations: what lets herdr reopen an agent's conversation after a restart (#97).
+
+@test "integrations: one per picked coding agent, its folder made first" {
+  fake_herdr
+  in_lib 'CHOICES[coding_agents]="claude-code codex copilot-cli antigravity-cli opencode"; herdr_agents_install'
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ "$(grep '^herdr integration install' "$STUB_LOG")" = "herdr integration install claude
+herdr integration install codex
+herdr integration install copilot
+herdr integration install antigravity-cli
+herdr integration install opencode" ]
+  [ -e "$HOME/.claude/hooks/herdr-agent-state.sh" ]
+  [ -e "$HOME/.gemini/config/hooks/herdr-agent-state.sh" ]
+}
+
+@test "integrations: no agent picked, or no herdr: nothing happens" {
+  fake_herdr
+  in_lib 'CHOICES[coding_agents]=""; herdr_agents_install'
+  [ "$status" -eq 0 ]
+  run ! grep -q '^herdr' "$STUB_LOG"
+  rm "$OMAMAC_TEST_BREW_PREFIX/bin/herdr"
+  in_lib 'CHOICES[coding_agents]=claude-code; herdr_agents_install'
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/.claude" ]
+}
+
+@test "integrations: they follow CLAUDE_CONFIG_DIR and CODEX_HOME" {
+  fake_herdr
+  export CLAUDE_CONFIG_DIR="$HOME/my claude" CODEX_HOME="$HOME/my-codex"
+  in_lib 'CHOICES[coding_agents]="claude-code codex"; herdr_agents_install'
+  [ "$status" -eq 0 ]
+  [ -e "$HOME/my claude/hooks/herdr-agent-state.sh" ]
+  [ -e "$HOME/my-codex/herdr-agent-state.sh" ]
+  [ ! -e "$HOME/.claude" ]
+}
+
+@test "integrations: one that fails is named, and the rest still go in" {
+  fake_herdr
+  export T_HERDR_FAIL=claude
+  in_lib 'CHOICES[coding_agents]="claude-code opencode"; herdr_agents_install'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"herdr can't reopen Claude Code CLI after a restart yet"* ]]
+  [ -e "$HOME/.config/opencode/plugins/herdr-agent-state.js" ]
+  grep -q "isn't valid JSON" "$OMAMAC_LOG"
+}
+
+@test "integrations: removing one agent's leaves the others" {
+  fake_herdr
+  in_lib 'CHOICES[coding_agents]="claude-code opencode"; herdr_agents_install; herdr_agent_remove opencode'
+  [ "$status" -eq 0 ]
+  [ -e "$HOME/.claude/hooks/herdr-agent-state.sh" ]
+  [ ! -e "$HOME/.config/opencode/plugins/herdr-agent-state.js" ]
+}

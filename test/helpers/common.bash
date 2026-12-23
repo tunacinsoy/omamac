@@ -129,6 +129,12 @@ install_fake_brew() {
   chmod +x "$OMAMAC_TEST_BREW_PREFIX/bin/brew"
 }
 
+# fake_herdr: Homebrew's herdr is there, answering its integration commands.
+fake_herdr() {
+  mkdir -p "$OMAMAC_TEST_BREW_PREFIX/bin"
+  ln -sf "$HELPERS_DIR/fake-herdr" "$OMAMAC_TEST_BREW_PREFIX/bin/herdr"
+}
+
 # A Mac that passes every boot.sh preflight check. Tests change one fact with T_* variables.
 # shellcheck disable=SC2016 # stub bodies expand when the stub runs, not here
 stub_healthy_mac() {

@@ -24,6 +24,7 @@ A yellow Removes box shows what goes (the app, Homebrew's cask, its data only if
 - **Languages:** `ruby` (with Rails), `node`, `go`, `python`, `elixir`, `rust` and `java`.
 - **Cloud CLIs:** `azure`, `aws`, `gcloud`, `gh` and `terraform`.
 - **Coding agents:** `claude-code`, `codex`, `copilot-cli`, `antigravity-cli` and `opencode`.
+- A coding agent takes herdr's integration with it, out of the agent's own settings.
 - A version another mise config uses stays, and Homebrew taps stay.
 
 ### macOS settings
@@ -47,9 +48,10 @@ To change an earlier answer, for example colima to Docker Desktop, uninstall one
 **omamac can't remove itself or its core tools yet.** To undo the rest by hand, in Terminal (not Ghostty, which is removed):
 
 1. Remove your picks with `omamac uninstall`, and turn the macOS settings off with `omamac configure`, while omamac is still there.
-2. If omamac installed them: `brew uninstall gum bash starship neovim btop mise herdr eza bat zoxide fzf ripgrep fd lazygit tree-sitter-cli jq` and `brew uninstall --cask ghostty`.
-3. Delete the two lines ending in `# added by omamac`, and the line naming `~/.config/omamac/ghostty.conf` from your Ghostty config.
-4. Delete the three folders (`~/.config/omamac`, `~/.local/share/omamac`, `~/.local/state/omamac`), `~/.config/mise/conf.d/omamac.toml` and `~/.config/herdr/agent-detection/agy.toml`, and `~/.config/nvim` if omamac made it (it holds `lua/plugins/omamac.lua`).
-5. If VS Code stays: `code --uninstall-extension omamac.omamac-theme`.
+2. Take herdr's hooks out of any coding agent you keep: `herdr integration uninstall claude` (or `codex`, `copilot`, `antigravity-cli`, `opencode`).
+3. If omamac installed them: `brew uninstall gum bash starship neovim btop mise herdr eza bat zoxide fzf ripgrep fd lazygit tree-sitter-cli jq` and `brew uninstall --cask ghostty`.
+4. Delete the two lines ending in `# added by omamac`, and the line naming `~/.config/omamac/ghostty.conf` from your Ghostty config.
+5. Delete the three folders (`~/.config/omamac`, `~/.local/share/omamac`, `~/.local/state/omamac`), `~/.config/mise/conf.d/omamac.toml` and `~/.config/herdr/agent-detection/agy.toml`, and `~/.config/nvim` if omamac made it (it holds `lua/plugins/omamac.lua`).
+6. If VS Code stays: `code --uninstall-extension omamac.omamac-theme`.
 
 To remove Homebrew too, see [Uninstall Homebrew](https://github.com/Homebrew/install#uninstall-homebrew).

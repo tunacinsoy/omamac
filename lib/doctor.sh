@@ -45,6 +45,7 @@ doctor_check ghostty_line "omamac in Ghostty" "a line in Ghostty's settings that
 doctor_check ghostty_file "omamac's Ghostty settings" "opens herdr, and sets Ghostty's keys and colours"
 doctor_check app_management "Permission to update apps" "App Management in System Settings, so omamac update can upgrade apps"
 doctor_check herdr "herdr settings" "herdr splits the terminal into panes; omamac sets its keys and colours"
+doctor_check herdr_agents "Agents after a restart" "herdr reopens your coding agents' conversations in their panes"
 # Theme
 doctor_check neovim "Code editor (neovim)" "its setup, LazyVim, follows your theme"
 doctor_check theme_files "Theme colours" "your theme's colours for each tool"
@@ -214,6 +215,26 @@ doctor_check_herdr() {
   else
     doctor_report ok "$what"
   fi
+}
+
+# doctor_check_herdr_agents: herdr's integration for each picked coding agent
+# that's installed (doctor_check_chosen names the gone ones). Says nothing
+# with no agent picked, or no herdr, which the core check names.
+doctor_check_herdr_agents() {
+  local id ids=() out stale=() labels=()
+  [ "$DOCTOR_HAS_CHOICES" -eq 1 ] && [ -x "$OMAMAC_BREW_PREFIX/bin/herdr" ] || return 0
+  read -ra ids <<< "${CHOICES[coding_agents]:-}"
+  for id in ${ids[@]+"${ids[@]}"}; do
+    if [ -n "${HERDR_AGENT[$id]:-}" ] && ! doctor_gone "$id"; then stale+=("$id"); fi
+  done
+  [ "${#stale[@]}" -gt 0 ] || return 0
+  if ! out=$(herdr_agents_stale "${stale[@]}"); then
+    doctor_report info herdr_agents "skipped, herdr can't list its integrations"
+    return 0
+  fi
+  if [ -z "$out" ]; then doctor_report ok herdr_agents; return; fi
+  while IFS= read -r id; do labels+=("$(question_label coding_agents "$id")"); done <<< "$out"
+  doctor_report fail herdr_agents "herdr can't reopen $(util_join_and "${labels[@]}")'s conversations" "omamac update"
 }
 
 # doctor_check_theme_files: the files omamac theme writes, except the ones other checks name.
@@ -567,13 +588,15 @@ doctor_offer() {
               apps_install "$id"
             fi || doctor_reinstall_failed "$label"
             ;;
-          *) clis_install "$id" || doctor_reinstall_failed "$label" ;;
+          *)
+            if clis_install "$id"; then herdr_agents_install "$id"; else doctor_reinstall_failed "$label"; fi
+            ;;
         esac
         ;;
       drop)
         case $key in
           apps_* | wispr_flow) apps_drop "$id" ;;
-          *) choices_drop "$key" "$id" ;;
+          *) choices_drop "$key" "$id"; herdr_agent_remove "$id" ;;
         esac
         choices_save "$OMAMAC_CHOICES_FILE"
         [ "$key" != languages ] || languages_write_dropin
@@ -884,6 +907,7 @@ doctor_see() {
     ghostty_file) REPLY=$OMAMAC_GHOSTTY_FILE ;;
     app_management) REPLY='System Settings → Privacy & Security → App Management' ;;
     herdr) if [ "$2" = info ]; then REPLY=${HERDR_CONFIG_PATH:-$OMAMAC_HERDR_USER_FILE}; else REPLY=$OMAMAC_HERDR_FILE; fi ;;
+    herdr_agents) REPLY='herdr integration status' ;;
     neovim) REPLY=$OMAMAC_NVIM_DIR ;;
     theme_files) REPLY=$OMAMAC_CONFIG_DIR ;;
     starship) if [ "$2" = info ]; then REPLY=${STARSHIP_CONFIG:-$OMAMAC_STARSHIP_USER_FILE}; else REPLY=$OMAMAC_STARSHIP_FILE; fi ;;
@@ -1136,6 +1160,9 @@ doctor_run() {
   [ "$choices_rc" -eq 0 ] || status=1
   doctor_check_mise_dropin || status=1
   doctor_check_chosen || status=1
+  DOCTOR_AREA=terminal
+  doctor_check_herdr_agents || status=1
+  DOCTOR_AREA=omamac
   doctor_check_apps || status=1
   if [ "$DOCTOR_HAS_CHOICES" -eq 1 ]; then docker_check || status=1; fi
   DOCTOR_AREA=theme

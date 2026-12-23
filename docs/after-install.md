@@ -15,6 +15,7 @@ Do each once, top to bottom; skip a line that names something you didn't choose.
 - [ ] Tailscale: sign in, allow its VPN configuration, then turn on Remote Login in System Settings → General → Sharing. [Remote access](remote-access.md) covers the phone side and keeping the Mac awake.
   - [ ] Zoom: allow Camera and Microphone, and Screen Recording to share.
 - [ ] Allow App Management for Ghostty (System Settings → Privacy & Security → App Management), so `omamac update` can upgrade Ghostty, Docker Desktop and your apps, and `omamac uninstall` can remove them. Zoom, Google Drive and Tailscale don't need it: Homebrew changes them with your password.
+- [ ] Let Ghostty run in the background. After you first quit it, macOS says it's still running: that's herdr keeping your panes. Leave Ghostty on in System Settings → General → Login Items & Extensions → Background App Activity; off, macOS stops herdr and everything in it each time you quit Ghostty. [More](herdr.md#quitting-ghostty-and-shutting-down).
 - [ ] Docker Desktop: open it once to finish its setup.
 - [ ] Sign in to each coding agent and AI app the first time you use it: run `claude`, `codex`, `copilot`, `agy` or `opencode` in Ghostty, or open the app. ChatGPT's app includes Codex; Antigravity CLI is Google's successor to Gemini CLI. omamac stores no keys or logins.
 - [ ] Desktops as workspaces: make six desktops. Open Mission Control (Ctrl ↑) and click + at the top right until there are six. Ctrl 1 to Ctrl 6 then jump straight to each.

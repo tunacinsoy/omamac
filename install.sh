@@ -148,7 +148,8 @@ install_done() {
   [ "${#DOCKER_NOTES[@]}" -eq 0 ] || rows+=("Docker"$'\t'"${DOCKER_NOTES[*]}")
   rows+=("Next"$'\t'"Open Ghostty (it starts herdr), then run omamac." "Log"$'\t'"${OMAMAC_LOG/#"$HOME"/\~}")
   ui_titled ok Done "${rows[@]}"
-  perms=("Ghostty"$'\t'"App Management, to let omamac update Ghostty: System Settings → Privacy & Security → App Management → Ghostty")
+  perms=("Ghostty"$'\t'"App Management, to let omamac update Ghostty: System Settings → Privacy & Security → App Management → Ghostty"
+    "Ghostty"$'\t'"Running in the background, so herdr keeps your panes when you quit Ghostty: System Settings → General → Login Items & Extensions → Background App Activity → Ghostty")
   apps_allow_rows perms ${apps[@]+"${apps[@]}"}
   ui_sheet $'App\tAllow, the first time it asks' "${perms[@]}"
 }
@@ -179,6 +180,9 @@ install_summary() {
   lines+=(
     "To let omamac update Ghostty: System Settings → Privacy & Security"
     "→ App Management → Ghostty."
+    "To let herdr keep your panes when you quit Ghostty: System Settings"
+    "→ General → Login Items & Extensions → Background App Activity, and"
+    "leave Ghostty on."
     ""
   )
   if [ "$SETTINGS_REFUSED" -eq 1 ]; then

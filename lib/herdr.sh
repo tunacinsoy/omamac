@@ -68,3 +68,59 @@ herdr_agy_write() {
   } > "$tmp" || { rm -f "$tmp"; return 1; }
   mv -f "$tmp" "$f"
 }
+
+# herdr's integrations. After a restart herdr brings back its panes as empty
+# shells; it reopens an agent's conversation (claude --resume <id>) only when
+# its integration told it which one ran there. herdr writes the integration
+# into the agent's own folder: a script, and a hook in the agent's settings.
+# herdr keeps what else is there, and its uninstall takes the hook out again.
+
+# herdr's name for each coding agent.
+declare -gA HERDR_AGENT=([claude-code]=claude [codex]=codex [copilot-cli]=copilot
+  [antigravity-cli]=antigravity-cli [opencode]=opencode)
+
+# herdr_agent_dir <id>: sets REPLY to the agent's own settings folder.
+herdr_agent_dir() {
+  case $1 in
+    claude-code) REPLY=${CLAUDE_CONFIG_DIR:-$HOME/.claude} ;;
+    codex) REPLY=${CODEX_HOME:-$HOME/.codex} ;;
+    copilot-cli) REPLY=$HOME/.copilot ;;
+    antigravity-cli) REPLY=$HOME/.gemini/config ;;
+    opencode) REPLY=$HOME/.config/opencode ;;
+  esac
+}
+
+# herdr_agents_install [<id>…]: herdr's integration for those coding agents,
+# or the picked ones. A second run changes nothing. herdr refuses while the
+# agent's folder is missing, as it is until the agent first runs, so it's made
+# here. One that fails (settings.json with a typo) doesn't stop the run.
+herdr_agents_install() {
+  local herdr=$OMAMAC_BREW_PREFIX/bin/herdr id ids=("$@")
+  [ -x "$herdr" ] || return 0
+  [ "$#" -gt 0 ] || read -ra ids <<< "${CHOICES[coding_agents]:-}"
+  for id in ${ids[@]+"${ids[@]}"}; do
+    [ -n "${HERDR_AGENT[$id]:-}" ] || continue
+    herdr_agent_dir "$id"
+    if ! { mkdir -p "$REPLY" && "$herdr" integration install "${HERDR_AGENT[$id]}"; } >> "$OMAMAC_LOG" 2>&1; then
+      ui_info "herdr can't reopen $(question_label coding_agents "$id") after a restart yet: its settings in ${REPLY/#"$HOME"/\~} couldn't be changed. The log says why."
+    fi
+  done
+}
+
+# herdr_agent_remove <id>: take herdr's integration for that agent out again.
+# doctor calls it with no log started.
+herdr_agent_remove() {
+  local herdr=$OMAMAC_BREW_PREFIX/bin/herdr
+  [ -x "$herdr" ] && [ -n "${HERDR_AGENT[$1]:-}" ] || return 0
+  "$herdr" integration uninstall "${HERDR_AGENT[$1]}" >> "${OMAMAC_LOG:-/dev/null}" 2>&1 || true
+}
+
+# herdr_agents_stale <id>…: those whose integration is missing or older than
+# herdr needs, one per line. Returns non-zero when herdr can't say.
+herdr_agents_stale() {
+  local out id
+  out=$("$OMAMAC_BREW_PREFIX/bin/herdr" integration status 2> /dev/null) || return
+  for id in "$@"; do
+    [[ $'\n'$out == *$'\n'"${HERDR_AGENT[$id]}: current"* ]] || echo "$id"
+  done
+}

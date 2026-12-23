@@ -152,6 +152,8 @@ apply_all() {
   OMAMAC_STEP='installing your cloud CLIs and coding agents'
   apply_stage clis "CLIs and agents"
   clis_install
+  OMAMAC_STEP="setting up herdr's integrations"
+  herdr_agents_install
   apply_stage_done clis
   apply_stage apps Apps
   apps_install

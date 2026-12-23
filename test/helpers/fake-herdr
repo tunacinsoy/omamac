@@ -1,0 +1,34 @@
+#!/bin/bash
+# A stand-in for herdr's integration commands (herdr 0.9.5), linked into the
+# sandbox's Homebrew by fake_herdr (common.bash). Like herdr, install refuses
+# when the agent's folder is missing. T_HERDR_FAIL names an agent it fails for.
+echo "herdr $*" >> "$STUB_LOG"
+[ "${1:-}" = integration ] || exit 0
+hook() {
+  case $1 in
+    claude) dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude} file=hooks/herdr-agent-state.sh ;;
+    codex) dir=${CODEX_HOME:-$HOME/.codex} file=herdr-agent-state.sh ;;
+    copilot) dir=$HOME/.copilot file=hooks/herdr-agent-state.sh ;;
+    antigravity-cli) dir=$HOME/.gemini/config file=hooks/herdr-agent-state.sh ;;
+    opencode) dir=$HOME/.config/opencode file=plugins/herdr-agent-state.js ;;
+    *) echo "error: invalid value '$1'" >&2; exit 2 ;;
+  esac
+}
+case ${2:-} in
+  install)
+    hook "$3"
+    [ "${T_HERDR_FAIL:-}" != "$3" ] || { echo "settings.json isn't valid JSON" >&2; exit 1; }
+    [ -d "$dir" ] || { echo "$3 directory not found at $dir. install $3 first" >&2; exit 1; }
+    mkdir -p "$dir/${file%/*}"
+    [ -e "$dir/$file" ] || echo hook > "$dir/$file"
+    ;;
+  uninstall) hook "$3"; rm -f "$dir/$file" ;;
+  status)
+    for a in claude codex copilot opencode antigravity-cli; do
+      hook "$a"
+      if [ ! -e "$dir/$file" ]; then echo "$a: not installed ($dir/$file)"
+      elif grep -q old "$dir/$file"; then echo "$a: outdated (v1, current v11) ($dir/$file)"
+      else echo "$a: current (v11) ($dir/$file)"; fi
+    done
+    ;;
+esac

@@ -1746,3 +1746,39 @@ everything() {
   # One mise ls per chosen language tool (version reused in Your tools).
   [ "$(grep -c '^mise ls ' "$STUB_LOG")" -eq 2 ]
 }
+
+@test "agents after a restart: ✓ with herdr's integration, ✗ without or with an old one" {
+  healthy_mac
+  fake_herdr
+  "$OMAMAC_TEST_BREW_PREFIX/bin/brew" install opencode
+  choose coding_agents opencode
+  expect_fail "Agents after a restart — herdr can't reopen opencode CLI's conversations" "omamac update"
+  mkdir -p "$HOME/.config/opencode/plugins"
+  echo old > "$HOME/.config/opencode/plugins/herdr-agent-state.js"
+  expect_fail "Agents after a restart — herdr can't reopen opencode CLI's conversations" "omamac update"
+  echo hook > "$HOME/.config/opencode/plugins/herdr-agent-state.js"
+  run doctor --all
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"✓ Agents after a restart"* ]]
+}
+
+@test "agents after a restart: no row without a coding agent" {
+  healthy_mac
+  fake_herdr
+  run doctor --all
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Agents after a restart"* ]]
+}
+
+@test "dropping a gone coding agent takes herdr's integration out too" {
+  healthy_mac
+  fake_herdr
+  choose coding_agents opencode
+  mkdir -p "$HOME/.config/opencode/plugins"
+  echo hook > "$HOME/.config/opencode/plugins/herdr-agent-state.js"
+  gum_answers drop
+  run doctor
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"✓ opencode CLI is dropped from your answers"* ]]
+  [ ! -e "$HOME/.config/opencode/plugins/herdr-agent-state.js" ]
+}
