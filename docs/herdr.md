@@ -19,7 +19,7 @@ After a restart, open Ghostty. herdr puts your panes back and runs each agent's 
 
 omamac sets this up for the coding agents you picked, with herdr's integration for each ([what that adds](what-it-changes.md#herdr)). A conversation counts from the first time its agent starts with the integration there, so after the update that brings it, restart the agents you have open.
 
-**If quitting Ghostty loses everything,** macOS isn't letting Ghostty run in the background. Turn Ghostty on in System Settings → General → Login Items & Extensions.
+**If quitting Ghostty loses everything,** macOS isn't letting Ghostty run in the background. Open System Settings → General → Login Items & Extensions, go to the **Background App Activity** tab and turn Ghostty on. It's on by default; turning it off there is what makes macOS stop herdr. It doesn't matter for a shutdown: your conversations reopen either way.
 
 What was on the screen isn't kept, because herdr would save it to a file, passwords and tokens included. To keep it anyway you need [your own herdr config](#omamac-handles-herdrs-settings), with `pane_history = true` under `[experimental]`.
 
