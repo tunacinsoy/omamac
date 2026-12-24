@@ -63,6 +63,10 @@ doctor_check tap_to_click "Tap to click" "a tap on the trackpad clicks"
 doctor_check tap_to_drag "Tap to drag" "a double tap on the trackpad, finger kept down, drags"
 doctor_check stay_awake "Stay awake on charger" "the Mac doesn't sleep on its own while charging"
 
+# Your Mac settings, after the checks: "name<TAB>state" for each of the eight,
+# as macOS has it now, whatever the saved answer.
+DOCTOR_SETTINGS=()
+
 # Your tools and apps, after the checks: one row per tool or app omamac
 # installed, "group<TAB>name<TAB>version<TAB>newer". newer is "latest", the
 # newer version that is out, or empty when it can't be known or isn't asked
@@ -369,21 +373,20 @@ doctor_check_mise_dropin() {
   fi
 }
 
-# One line per yes answer of the macOS settings: the values omamac set are still there.
+# One line per yes answer of the macOS settings: the values omamac set are still
+# there. Every setting, yes or no, also gets its row in DOCTOR_SETTINGS.
 doctor_check_settings() {
   local what=macos_settings answer unmet status=0
-  if [ "$DOCTOR_HAS_CHOICES" -ne 1 ]; then
-    doctor_report info "$what" "skipped, your saved answers can't be read"
-    return 0
-  fi
+  [ "$DOCTOR_HAS_CHOICES" -eq 1 ] || doctor_report info "$what" "skipped, your saved answers can't be read"
   for answer in "${SETTINGS_ANSWERS[@]}"; do
-    [ "${CHOICES[$answer]:-}" = yes ] || continue
+    settings_check "$answer"
+    doctor_setting_row "$answer"
+    [ "$DOCTOR_HAS_CHOICES" -eq 1 ] && [ "${CHOICES[$answer]:-}" = yes ] || continue
     # Without the record, update never cleaned the Dock, so there is nothing to check.
     if [ "$answer" = dock ] && [ ! -f "$OMAMAC_DOCK_RECORD" ]; then
       doctor_report fail "$answer" "omamac hasn't cleaned the Dock" "omamac update" || status=1
       continue
     fi
-    settings_check "$answer"
     if [ "${#SETTINGS_UNMET[@]}" -gt 0 ]; then
       # Names joined with ", ".
       unmet=$(IFS=,; echo "${SETTINGS_UNMET[*]}")
@@ -395,6 +398,23 @@ doctor_check_settings() {
     fi
   done
   return "$status"
+}
+
+# doctor_setting_row <answer-key>: its row in DOCTOR_SETTINGS, from the
+# SETTINGS_STATE settings_check just set.
+doctor_setting_row() {
+  local name=${DOCTOR_NAME[$1]} state=$SETTINGS_STATE
+  case $1 in
+    # "on" beside "Desktop widgets" would read as widgets showing.
+    desktop_widgets) name+=' hidden' ;;
+    # The Dock is cleaned once omamac has its record; Recents is only a part.
+    dock)
+      if [ ! -f "$OMAMAC_DOCK_RECORD" ]; then state=off
+      elif [ "$state" = off ]; then state='partly on'
+      fi
+      ;;
+  esac
+  DOCTOR_SETTINGS+=("$name"$'\t'"$state")
 }
 
 # doctor_key <id>: the question a gone id answers.
@@ -827,6 +847,20 @@ doctor_have() {
   fi
 }
 
+# doctor_settings_plain: Your Mac settings in plain text, a line per setting
+# ("    Dock auto-hide off").
+doctor_settings_plain() {
+  echo "Your Mac settings"
+  printf '    %s\n' "${DOCTOR_SETTINGS[@]//$'\t'/ }"
+}
+
+# doctor_settings_draw: Your Mac settings in the terminal look: one sheet, each
+# setting and its state, "off" dim.
+doctor_settings_draw() {
+  ui_heading "Your Mac settings"
+  ui_sheet '' "${DOCTOR_SETTINGS[@]/%$'\t'off/$'\t'{dim\}off}"
+}
+
 # doctor_have_plain: Your tools and apps in plain text, after the checks: a
 # line per group, then one per tool or app ("    Go 1.25.0 (latest)"), and
 # how many updates wait.
@@ -1054,7 +1088,7 @@ doctor_how() {
 }
 
 # doctor_draw: the terminal look's report. The areas (short, or --all), then
-# Your tools and apps, then the count line.
+# Your Mac settings, Your tools and apps, then the count line.
 doctor_draw() {
   local row problems=0 notes=0 fine=0
   for row in "${DOCTOR_ROWS[@]}"; do
@@ -1066,6 +1100,7 @@ doctor_draw() {
     esac
   done
   if [ "$DOCTOR_ALL" -eq 1 ]; then doctor_draw_all; else doctor_draw_short; fi
+  doctor_settings_draw
   doctor_have_draw
   ui_count "$problems" "$notes" "$fine" "$DOCTOR_UPDATES"
   [ "$DOCTOR_ALL" -eq 0 ] || doctor_how
@@ -1076,7 +1111,7 @@ doctor_draw() {
 # problems and notes indented under it; with --all, each area's name, then a
 # line per check: "✓ <name> — <what it is>", "✗ <name> — <problem>. Fix:
 # <fix>", "ℹ <name> — <note>", each with "    See: <where>" under it. Then
-# Your tools and apps (and, with --all, where the docs say how).
+# Your Mac settings and Your tools and apps (and, with --all, where the docs say how).
 doctor_print() {
   local area row pad line
   pad='  '
@@ -1109,6 +1144,7 @@ doctor_print() {
       [ -z "$REPLY" ] || printf '    See: %s\n' "$REPLY"
     done
   done
+  doctor_settings_plain
   doctor_have_plain
   [ "$DOCTOR_ALL" -eq 0 ] || doctor_how
 }

@@ -580,11 +580,58 @@ settings_set() {
   [[ "$output" == *"Spaces order was changed"* ]]
 }
 
-@test "settings: both answers no: no settings lines" {
+@test "settings: both answers no: no check lines" {
   healthy_mac
+  run doctor --all
+  [[ "$output" != *"✓ Desktops as workspaces"* ]]
+  [[ "$output" != *"✓ Window margins"* ]]
+}
+
+@test "Your Mac settings: what macOS has now, not the saved answers" {
+  healthy_mac
+  choose stay_awake yes
+  echo 1 > "$T_PMSET_DIR/ac-sleep"
+  defaults write com.apple.dock autohide -bool true
   run doctor
-  [[ "$output" != *"Desktops as workspaces"* ]]
-  [[ "$output" != *"Window margins"* ]]
+  [ "$status" -eq 1 ]
+  # Answered no, turned on by hand: on, and never a problem.
+  printf '%s\n' "$output" | grep -qxF '    Dock auto-hide on'
+  [[ "$output" != *"✗ Dock auto-hide"* ]]
+  # Answered yes, changed since: off, and still a ✗ with its fix.
+  printf '%s\n' "$output" | grep -qxF '    Stay awake on charger off'
+  [[ "$output" == *"✗ Stay awake on charger"*"Fix: omamac update"* ]]
+  [[ "$(stub_calls)" != *sudo* ]]
+}
+
+@test "Your Mac settings: shown without saved answers, and with --all" {
+  healthy_mac
+  rm "$CHOICES_FILE"
+  run doctor
+  printf '%s\n' "$output" | grep -qxF '    Dock auto-hide off'
+  run doctor --all
+  printf '%s\n' "$output" | grep -qxF '    Dock auto-hide off'
+}
+
+@test "Your Mac settings: Reduce motion refused: can't read, still exit 0" {
+  healthy_mac
+  settings_set
+  export T_DEFAULTS_REFUSE=com.apple.universalaccess
+  run doctor
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qxF "    Desktops as workspaces can't read"
+}
+
+@test "Your Mac settings: Dock cleanup is on only once omamac cleaned the Dock" {
+  healthy_mac
+  defaults write com.apple.dock show-recents -bool false
+  run doctor
+  printf '%s\n' "$output" | grep -qxF '    Dock cleanup off'
+  dock_record
+  run doctor
+  printf '%s\n' "$output" | grep -qxF '    Dock cleanup on'
+  defaults write com.apple.dock show-recents -bool true
+  run doctor
+  printf '%s\n' "$output" | grep -qxF '    Dock cleanup partly on'
 }
 
 @test "without saved answers the settings are skipped" {
@@ -1257,10 +1304,11 @@ dock_record() { plutil -create xml1 "$HOME/.local/state/omamac/dock-before.plist
   [[ "$output" == *"✓ Dock auto-hide"* ]]
 }
 
-@test "dock no: no Dock line" {
+@test "dock no: no Dock check" {
   healthy_mac
-  run doctor
-  [[ "$output" != *"Dock"* ]]
+  run doctor --all
+  [[ "$output" != *"✓ Dock"* ]]
+  [[ "$output" != *"✗ Dock"* ]]
 }
 
 # Your tools and apps (#46's picks 2A 3B 4B): after the checks, a group per
@@ -1446,6 +1494,15 @@ shown() { printf '%s\n' "$output" | uncoloured; }
 ✓ Terminal — working
 ✓ Theme — Tokyo Night
 ✓ macOS — nothing picked
+Your Mac settings
+    Desktops as workspaces off
+    Window margins on
+    Desktop widgets hidden off
+    Dock cleanup off
+    Dock auto-hide off
+    Tap to click off
+    Tap to drag off
+    Stay awake on charger off
 Languages
     Go 1.0 (latest)" ]
 }
@@ -1462,7 +1519,16 @@ Languages
 ✓ Terminal — working
 ✓ Theme — Tokyo Night
   ℹ System monitor colours (btop) — your own btop config is kept, so themes don't reach btop
-✓ macOS — nothing picked" ]
+✓ macOS — nothing picked
+Your Mac settings
+    Desktops as workspaces off
+    Window margins on
+    Desktop widgets hidden off
+    Dock cleanup off
+    Dock auto-hide off
+    Tap to click off
+    Tap to drag off
+    Stay awake on charger off" ]
 }
 
 @test "plain text --all: every check by area, its name, what it is and where" {
@@ -1507,6 +1573,17 @@ github.com/tunacinsoy/omamac/blob/main/docs/what-it-changes.md" ]
   ✓ Terminal        working
   ✓ Theme           Tokyo Night
   ✓ macOS           nothing picked
+Your Mac settings
+╭────────────────────────┬─────╮
+│ Desktops as workspaces │ off │
+│ Window margins         │ on  │
+│ Desktop widgets hidden │ off │
+│ Dock cleanup           │ off │
+│ Dock auto-hide         │ off │
+│ Tap to click           │ off │
+│ Tap to drag            │ off │
+│ Stay awake on charger  │ off │
+╰────────────────────────┴─────╯
 Your tools and apps
 ╭──────┬────────╮
 │ Apps │        │
@@ -1515,6 +1592,7 @@ Your tools and apps
 22 fine" ]
   [[ "$output" == *$'\e[2mworking\e[0m'* ]]
   [[ "$output" == *$'\e[2mTokyo Night\e[0m'* ]]
+  [[ "$output" == *$'\e[2moff\e[0m'* ]]
   [[ "$output" != *"To fix"* ]]
 }
 
@@ -1534,6 +1612,17 @@ Your tools and apps
     ℹ System monitor colours (btop) — your own btop config is kept, so themes
       don't reach btop
   ✓ macOS           nothing picked
+Your Mac settings
+╭────────────────────────┬─────╮
+│ Desktops as workspaces │ off │
+│ Window margins         │ on  │
+│ Desktop widgets hidden │ off │
+│ Dock cleanup           │ off │
+│ Dock auto-hide         │ off │
+│ Tap to click           │ off │
+│ Tap to drag            │ off │
+│ Stay awake on charger  │ off │
+╰────────────────────────┴─────╯
 1 problem · 1 note · 19 fine" ]
   [[ "$output" == *$'\e[31mHomebrew in your shell — ~/.zprofile does not put Homebrew on PATH\e[0m'* ]]
 }

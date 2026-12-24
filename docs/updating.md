@@ -78,6 +78,11 @@ The names are `desktops`, `window-margins`, `desktop-widgets`, `dock`, `dock-aut
 - Under it, each problem says what is wrong and how to fix it (`Fix: omamac update`).
 - Notes show under their area too.
 
+**Then your Mac settings:** the eight that `omamac configure` changes, each `on` or `off` as macOS has it right now, even if you changed it yourself in System Settings.
+
+- `partly on` means only some of what the setting changes is in place.
+- `can't read` means macOS doesn't let omamac see it.
+
 **Then what omamac installed for you**, a group per kind:
 
 - Languages, Cloud CLIs, Coding agents and Docker: each tool with its version and whether a newer one is out (`3.14.2 is out`, or `latest`).

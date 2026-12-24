@@ -67,7 +67,10 @@ SETTINGS_KEYS_tap_to_drag=(
 SETTINGS_KEYS_stay_awake=(
   "pmset:ac sleep integer 0"
 )
+# The keys whose wanted value is macOS's own default: never set, they hold it.
+SETTINGS_MACOS_DEFAULT=' EnableTiledWindowMargins AppleSpacesSwitchOnActivate DragLock TrackpadThreeFingerDrag '
 SETTINGS_REFUSED=0
+SETTINGS_STATE=off
 SETTINGS_DOCK=0
 SETTINGS_ACTIVATE=0
 SETTINGS_UNMET=()
@@ -657,9 +660,12 @@ settings_uninstall() {
 # settings_check <answer-key>: sets SETTINGS_UNMET to the names of the keys that
 # no longer hold the wanted value, and SETTINGS_REFUSED to 1 when a protected
 # domain can't be read (that key is left out). Not run in a subshell.
+# Also sets SETTINGS_STATE, how the setting is on this Mac now: "on", "off",
+# "partly on" (some of its keys) or "can't read". For the state, an unset key
+# holds macOS's default, and a key at its default never makes a setting partly on.
 # Batches all com.apple.symbolichotkeys checks into a single defaults export.
 settings_check() {
-  local line d k t v cur rc label hotkey_copy=''
+  local line d k t v cur rc label hotkey_copy='' default some=0 unset=0 unread=0
   local -n _answer_keys="SETTINGS_KEYS_$1"
   local -A unmet_seen=()
   SETTINGS_UNMET=()
@@ -679,14 +685,26 @@ settings_check() {
     else
       cur=$(settings_read "$d" "$k" 2>/dev/null) || rc=$?
     fi
+    [ "$rc" -eq 0 ] || unread=1
     if [ "$rc" -eq 3 ]; then
       SETTINGS_REFUSED=1
       continue
     fi
-    [ "$rc" -ne 0 ] || ! settings_same "$cur" "$t" "$v" || continue
+    default=0
+    [[ $SETTINGS_MACOS_DEFAULT != *" $k "* ]] || default=1
+    if [ "$rc" -eq 0 ] && settings_same "$cur" "$t" "$v"; then
+      [ "$default" -eq 1 ] || some=1
+      continue
+    fi
+    [ "$default" -eq 1 ] && [ "$rc" -eq 0 ] && [ "$cur" = absent ] || unset=1
     _settings_label "$k"
     label=$REPLY
     [ -n "${unmet_seen[$label]:-}" ] || { unmet_seen[$label]=1; SETTINGS_UNMET+=("$label"); }
   done
   [ -z "$hotkey_copy" ] || rm -f -- "$hotkey_copy"
+  if [ "$unread" -eq 1 ]; then SETTINGS_STATE="can't read"
+  elif [ "$unset" -eq 0 ]; then SETTINGS_STATE=on
+  elif [ "$some" -eq 1 ]; then SETTINGS_STATE='partly on'
+  else SETTINGS_STATE=off
+  fi
 }

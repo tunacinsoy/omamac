@@ -714,3 +714,44 @@ ac_sleep() { cat "$T_PMSET_DIR/ac-sleep" 2>/dev/null || echo absent; }
   [[ "$(stub_calls)" != *sudo* ]]
   [ ! -e "$REC" ]
 }
+
+# state <answer-key>: the live state settings_check finds.
+state() { in_lib "settings_check $1; echo \"STATE \$SETTINGS_STATE\""; }
+
+@test "state: every key set is on, none is off, some is partly on" {
+  state tap_to_click
+  [[ "$output" == *"STATE off" ]]
+  in_lib 'CHOICES[tap_to_click]=yes; settings_apply'
+  state tap_to_click
+  [[ "$output" == *"STATE on" ]]
+  seed com.apple.AppleMultitouchTrackpad Clicking boolean false
+  state tap_to_click
+  [[ "$output" == *"STATE partly on" ]]
+}
+
+@test "state: an unset key is macOS's own default" {
+  state window_margins
+  [[ "$output" == *"STATE on" ]]
+  seed com.apple.WindowManager EnableTiledWindowMargins boolean false
+  state window_margins
+  [[ "$output" == *"STATE off" ]]
+  # Tap to drag works with Drag Lock and three-finger drag never set.
+  seed com.apple.AppleMultitouchTrackpad Dragging boolean true
+  seed com.apple.driver.AppleBluetoothMultitouch.trackpad Dragging boolean true
+  state tap_to_drag
+  [[ "$output" == *"STATE on" ]]
+}
+
+@test "state: keys at macOS's default alone don't make a setting partly on" {
+  seed com.apple.AppleMultitouchTrackpad Dragging boolean false
+  seed com.apple.AppleMultitouchTrackpad DragLock boolean false
+  state tap_to_drag
+  [[ "$output" == *"STATE off" ]]
+}
+
+@test "state: a key macOS won't let omamac read is can't read" {
+  export T_DEFAULTS_REFUSE=com.apple.universalaccess
+  state desktops
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"STATE can't read" ]]
+}

@@ -105,7 +105,7 @@ Type `omamac` and it asks what you want. Each command below asks what it needs, 
   <tr><td><code>omamac install</code></td><td>Add an app, language or tool you skipped</td></tr>
   <tr><td><code>omamac uninstall</code></td><td>Remove one, cleanly (<a href="docs/uninstalling.md">how</a>)</td></tr>
   <tr><td><code>omamac configure</code></td><td>Turn a macOS setting on or off, such as Dock auto-hide</td></tr>
-  <tr><td><code>omamac doctor</code></td><td>Check that everything's healthy (<code>--all</code> for every check)</td></tr>
+  <tr><td><code>omamac doctor</code></td><td>Check that everything's healthy, and see your Mac settings, tools and apps (<code>--all</code> for every check)</td></tr>
 </table>
 
 <sub>Not sure which one? <a href="docs/commands.md">Commands</a> lists what each takes.</sub>
