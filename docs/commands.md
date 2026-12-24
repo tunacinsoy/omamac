@@ -67,4 +67,4 @@ With no size, it lists 10 to 20, with a hint next to some for where each suits, 
 
 ## omamac update and omamac doctor
 
-`omamac update` asks one thing: which outdated tools, apps and languages to upgrade. `omamac doctor` checks, and `omamac doctor --all` shows every check and where it lives. See [Keeping it up to date](updating.md).
+`omamac update` asks one thing: which outdated tools, apps and languages to upgrade. `omamac doctor` checks, and lists your Mac settings, tools and apps; `omamac doctor --all` shows every check and where it lives. See [Keeping it up to date](updating.md).
