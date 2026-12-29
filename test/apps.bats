@@ -48,6 +48,8 @@ discord|discord|Discord.app||
 slack|slack|Slack.app||
 zoom|zoom|zoom.us.app|yes|Zoom: allow Camera and Microphone, and Screen Recording to share.
 spotify|spotify|Spotify.app||
+tidal|tidal|TIDAL.app||
+deezer|deezer|Deezer.app||
 vlc|vlc|VLC.app||
 cap|cap|Cap.app||Cap: allow Screen Recording, and Camera and Microphone if you use them.
 dropbox|dropbox|Dropbox.app||

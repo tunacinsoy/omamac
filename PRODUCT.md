@@ -157,7 +157,7 @@ Because omamac runs natively on the host, it can install real desktop apps as Ho
 | --- | --- |
 | Browsers | Brave, Chrome, Firefox |
 | Communication | WhatsApp, Telegram, Signal, Discord, Slack, Zoom |
-| Media | Spotify, VLC |
+| Media | Spotify, Tidal, Deezer, VLC |
 | Screen recording | Cap (`cap` cask) |
 | Storage and sync | Dropbox, Google Drive |
 | Developer | VS Code |
@@ -284,7 +284,7 @@ Decided by Tuna. Don't reopen these without a real contradiction.
 - Languages and cloud CLIs as omawsl offers them, except PHP for now; Terraform from HashiCorp's official tap; `gh` with the cloud CLIs.
 - Coding agents as their own question (Claude Code, Codex CLI, GitHub Copilot CLI, Antigravity CLI, opencode), and their desktop apps as the AI apps group (Claude, ChatGPT with Codex, GitHub Copilot, Antigravity).
 - A tool with one config file and no include (herdr, starship, btop) uses omamac's file only when the user has none; a user's own is left alone and doctor explains. The user's own mise pins win.
-- The v1 app catalog is the 22 apps in the table plus Wispr Flow; an app that isn't a clean cask is dropped.
+- The v1 app catalog is the 25 apps in the table plus Wispr Flow; an app that isn't a clean cask is dropped.
 - Gatekeeper and permission prompts stay with the user, one line each in the summary, built from each app's catalog file.
 - First-run question order: theme, desktop apps, Wispr Flow, desktops, window margins, desktop widgets, Dock, Dock auto-hide, Tap to click, tap to drag, languages, cloud CLIs, coding agents, Docker; adoption questions come after the questions at the first run, right after each app question in `omamac install`, before the summary; one summary and "Install?" at the end.
 - An existing `~/.config/nvim` is left alone with no extra files; doctor explains (ℹ) why themes don't reach neovim and what to do.
@@ -430,3 +430,4 @@ One line per decision: date, question, answer, who decided. A question that's st
 - 2026-12-21 — Update picks — `omamac update` upgrades nothing on its own: one list of only the outdated tools, apps and languages, nothing ticked, current ones folded into a count; no terminal means nothing upgraded; languages included; same rules planned for omawsl (tunacinsoy/omawsl#64). Why: a new release can be compromised — Tuna (how: Claude)
 - 2026-12-23 — Sessions come back (#97) — omamac installs herdr's integration for each picked coding agent, so its conversation reopens after a shutdown; this writes herdr's hooks into the agents' own config files, an exception to leaving users' files alone, and uninstall takes them out; `omamac doctor` checks it. Quitting Ghostty keeps herdr running unless Ghostty is off under Login Items & Extensions, which only the user can change, so the summary and docs say so. Screen history stays off, since herdr would save secrets to disk — Tuna (how: Claude)
 - 2026-12-24 — Mac settings in doctor — `omamac doctor` lists the eight macOS settings with their live state, read from macOS and not from the saved answers; a no answer is never a problem, and settings omamac does not manage stay out — Tuna (how: Claude)
+- 2026-12-29 — Music apps — Tidal and Deezer join Media next to Spotify. YouTube Music stays out: Homebrew disabled the one cask it has (it fails Gatekeeper), and Pear Desktop's own tap skips the checksum and strips the quarantine flag, which omamac never does — Tuna

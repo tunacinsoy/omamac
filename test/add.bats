@@ -8,7 +8,7 @@ OMAMAC_FORMULAS='starship neovim btop mise herdr eza bat zoxide fzf ripgrep fd l
 
 ALL_BROWSERS='brave chrome firefox'
 ALL_COMMUNICATION='whatsapp telegram signal discord slack zoom'
-ALL_CASKS='brave-browser google-chrome firefox whatsapp telegram signal discord slack zoom spotify vlc cap dropbox google-drive visual-studio-code claude chatgpt github-copilot-app antigravity raycast obsidian alt-tab tailscale-app wispr-flow'
+ALL_CASKS='brave-browser google-chrome firefox whatsapp telegram signal discord slack zoom spotify tidal deezer vlc cap dropbox google-drive visual-studio-code claude chatgpt github-copilot-app antigravity raycast obsidian alt-tab tailscale-app wispr-flow'
 ALL_AGENTS='claude-code codex copilot-cli antigravity-cli opencode'
 
 setup() {
@@ -26,7 +26,7 @@ setup() {
   sed -i '' -e 's/^dock=.*/dock=yes/' -e 's/^dock_autohide=.*/dock_autohide=yes/' -e 's/^desktops=.*/desktops=yes/' -e 's/^window_margins=.*/window_margins=yes/' -e 's/^desktop_widgets=.*/desktop_widgets=yes/' -e 's/^docker=.*/docker=docker-desktop/' "$CHOICES_FILE"
   # Every app picked and installed, so install doesn't ask about them either.
   sed -i '' -e "s/^apps_browsers=.*/apps_browsers=$ALL_BROWSERS/" -e "s/^apps_communication=.*/apps_communication=$ALL_COMMUNICATION/" \
-    -e 's/^apps_media=.*/apps_media=spotify vlc/' -e 's/^apps_screen_recording=.*/apps_screen_recording=cap/' \
+    -e 's/^apps_media=.*/apps_media=spotify tidal deezer vlc/' -e 's/^apps_screen_recording=.*/apps_screen_recording=cap/' \
     -e 's/^apps_storage=.*/apps_storage=dropbox google-drive/' -e 's/^apps_developer=.*/apps_developer=vscode/' \
     -e 's/^apps_ai=.*/apps_ai=claude chatgpt copilot antigravity/' \
     -e 's/^apps_productivity=.*/apps_productivity=raycast obsidian alt-tab/' -e 's/^apps_remote_access=.*/apps_remote_access=tailscale/' -e 's/^wispr_flow=.*/wispr_flow=yes/' "$CHOICES_FILE"
@@ -253,7 +253,7 @@ choices_stamp() { echo "$(shasum < "$CHOICES_FILE") $(stat -f %m "$CHOICES_FILE"
   run omamac_install apps languages cloud-clis
   [ "$status" -eq 0 ]
   [ "$(prompts | wc -l | tr -d ' ')" = 4 ]
-  [ "$(prompts | sed -n 1p)" = "gum choose --no-limit --header Media --label-delimiter=: VLC:vlc" ]
+  [ "$(prompts | sed -n 1p)" = "gum choose --no-limit --header Media --label-delimiter=: Tidal:tidal Deezer:deezer VLC:vlc" ]
   [ "$(prompts | sed -n 2p)" = "gum confirm --default=false Install Wispr Flow for voice dictation?" ]
   [[ "$(prompts | sed -n 3p)" == *"Programming languages"* ]]
 }
@@ -555,7 +555,7 @@ by_hand() { # <cask> <App.app>
   [ "$status" -eq 0 ]
   [ "$(prompts | sed -n 1p)" = "gum choose --header What do you want to install? --label-delimiter=: Apps:apps Languages:languages Cloud CLIs:cloud-clis" ]
   [ "$(prompts | sed -n 2p)" = "gum choose --header Which apps? --label-delimiter=: Media:apps_media Developer:apps_developer Wispr Flow:wispr_flow" ]
-  [ "$(prompts | sed -n 3p)" = "gum choose --no-limit --header Media --label-delimiter=: VLC:vlc" ]
+  [ "$(prompts | sed -n 3p)" = "gum choose --no-limit --header Media --label-delimiter=: Tidal:tidal Deezer:deezer VLC:vlc" ]
   [ "$(prompts | wc -l | tr -d ' ')" = 3 ]
 }
 
@@ -576,7 +576,7 @@ by_hand() { # <cask> <App.app>
   gum_answers ""
   run omamac_install
   [ "$status" -eq 0 ]
-  [ "$(prompts)" = "gum choose --no-limit --header Media --label-delimiter=: VLC:vlc" ]
+  [ "$(prompts)" = "gum choose --no-limit --header Media --label-delimiter=: Tidal:tidal Deezer:deezer VLC:vlc" ]
 }
 
 @test "no name: Docker is offered only at No Docker" {
@@ -638,7 +638,7 @@ shown() { printf '%s\n' "$output" | uncoloured; }
 │ Shells     they work in every shell; one already open needs one Enter first.
 │ Log        ~/.local/state/omamac/logs/$(basename "$HOME"/.local/state/omamac/logs/*.log)
 ╰──────────────────────────────────────────────────────────────────────────────╯" ]
-  shown | grep -qE "^[0-9]/$n ✓ Apps            24 installed$"
+  shown | grep -qE "^[0-9]/$n ✓ Apps            26 installed$"
   [ "$(shown | widest)" -le 80 ]
   grep -qx 'languages=go rust' "$CHOICES_FILE"
 }
