@@ -59,7 +59,7 @@ question_help theme "You can change it later with omamac theme."
 question apps_browsers multi Browsers Browsers Brave:brave Chrome:chrome Firefox:firefox
 question apps_communication multi Communication Communication \
   WhatsApp:whatsapp Telegram:telegram Signal:signal Discord:discord Slack:slack Zoom:zoom
-question apps_media multi Media Media Spotify:spotify VLC:vlc
+question apps_media multi Media Media Spotify:spotify Tidal:tidal Deezer:deezer VLC:vlc
 question apps_screen_recording multi "Screen recording" "Screen recording" Cap:cap
 question apps_storage multi "Storage and sync" "Storage and sync" Dropbox:dropbox "Google Drive:google-drive"
 question apps_developer multi Developer Developer "VS Code:vscode"

@@ -30,7 +30,7 @@ hotkeys_now() {
 checkout=~/.local/share/omamac
 mise=/opt/homebrew/bin/mise
 # The catalog in catalog order (lib/questions.sh), then Wispr Flow.
-ids=(brave chrome firefox whatsapp telegram signal discord slack zoom spotify vlc cap dropbox google-drive vscode
+ids=(brave chrome firefox whatsapp telegram signal discord slack zoom spotify tidal deezer vlc cap dropbox google-drive vscode
   claude chatgpt copilot antigravity raycast obsidian alt-tab tailscale wispr-flow)
 # Each coding agent as <id>:<its command>.
 agents=(claude-code:claude antigravity-cli:agy opencode:opencode)
